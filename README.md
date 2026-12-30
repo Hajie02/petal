@@ -20,7 +20,7 @@ You need iOS 17.5 or later. Petal is not in the App Store. You add it from Safar
 
 ## Set it up
 
-1. A short tour asks for your name and lets you pick a theme.
+1. A short intro asks for your name and lets you pick a character and a theme. After it, a tour can show you around.
 2. For alerts, go to **Themes → Settings**, turn on **Alerts on this phone**, and tap **Allow**.
 3. Tap **Test or fix alerts** and send yourself a test.
 

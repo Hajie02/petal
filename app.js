@@ -320,7 +320,8 @@ $('#day').addEventListener('input', e => { if (e.target.id === 'day-label') pres
 const pressMark = label => document.querySelectorAll('.marks button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === label));
 
 // A link opened from Messenger, Facebook or Instagram shows inside that app, where nothing can be installed.
-const INSTALL = /FB(?:AN|AV|_IAB)|Messenger|Instagram/.test(navigator.userAgent) ? 'You cannot install me from here. Tap <b>•••</b>, then <b>Open in browser</b> or <b>Open in Safari</b>, and start there.'
+const IN_APP = /FB(?:AN|AV|_IAB)|Messenger|Instagram/.test(navigator.userAgent);
+const INSTALL = IN_APP ? 'You cannot install me from here. Tap <b>•••</b>, then <b>Open in browser</b> or <b>Open in Safari</b>, and start there.'
   : navigator.standalone === false ? 'Tap <b>Share</b> (it may be under <b>•••</b>), then <b>Add to Home Screen</b>, and open Petal from there. Safari and the app save separately.' : '';
 const installHint = () => (INSTALL ? `<p class="card">${INSTALL}</p>` : '');
 
@@ -361,6 +362,7 @@ const screens = {
     <h2 id="settings">Settings</h2>
     <div class="group">
       <button class="line tint" data-act="tour">${icon('help')}How to use Petal</button>
+      <button class="line tint" data-act="intro">${icon('sun')}See the intro again</button>
       <label class="line"><span>Your name</span><input id="name" maxlength="30" placeholder="Name" autocomplete="off" value="${esc(pref('name'))}"></label>
       <label class="line"><span>Alerts on this phone</span><input type="checkbox" class="switch" id="alerts" ${pref('push') ? 'checked' : ''}></label>
       <button class="line tint" data-act="alarm">${icon('bell')}Test or fix alerts</button>
@@ -389,6 +391,7 @@ function showBackdrop() {
   const id = themeId(), t = THEMES[id], root = document.documentElement;
   root.style.colorScheme = t.dark ? 'dark' : 'light';
   for (const k of ['tint', 'on', 'bg']) root.style.setProperty(`--${k}`, t[k]);
+  root.style.setProperty('--ground', t.grass?.[2] ?? t.bg); // more hill under the picture, when the intro moves it up
   if (id !== 'mine') { $('#mine').replaceChildren(); mineFile = null; } else if (mineFile !== mine.file) {
     URL.revokeObjectURL(mineUrl);
     mineFile = mine.file;
@@ -1399,11 +1402,66 @@ function go(to, still) {
   blossom($('#view'));
 }
 
-// --- welcome and tutorial: shown once, and again from Themes. A step with `at` points at the real thing on the screen ---
+// --- intro: the first thing she sees, full screen over the live picture. The tour is separate: it comes after, if she wants it. ---
+// The flower of the app icon. It opens one petal at a time, and then the clock hands turn.
+const BLOOM = `<svg class="sprig" viewBox="-184 -184 368 368" aria-hidden="true"><defs>
+  <linearGradient id="bl-pink" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff86ac"/><stop offset=".42" stop-color="#ffd2e0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  <linearGradient id="bl-gold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffb03a"/><stop offset="1" stop-color="#ffe07a"/></linearGradient></defs>
+  ${[72, 144, 216, 288, 0].map(turn => `<g transform="rotate(${turn})"><g class="leaf" style="--i:${turn / 72}"><path d="M0 0C-62-26-92-104-56-172Q-24-166 0-140 24-166 56-172C92-104 62-26 0 0Z" fill="url(#bl-${turn === 72 ? 'gold' : 'pink'})"/><path class="vein" d="M0-62V-112M-20-66Q-33-92-35-122M20-66Q33-92 35-122"/></g></g>`).join('')}
+  <g class="hands"><circle r="47"/><path d="M0 0V-31"/><path d="M0 0 19 11"/></g></svg>`;
+const DEMO = `<div class="demo" aria-hidden="true"><p class="me">Set me up 7:30 AM for my OJT</p>
+  <div class="note" style="--c:${COLORS.sky}"><span class="open"><span class="emoji">💼</span><span class="words"><b>OJT</b><small>Tomorrow, 7:30 AM</small></span></span>${icon('done')}</div>
+  <div class="pair"><div class="card"><small>${icon('badge')}OJT hours</small><b>176 h</b><progress max="486" value="176"></progress></div><div class="card"><small>${icon('write')}Narrative</small><b>Week 1</b><span class="snaps">💄🌸📷</span></div></div></div>`;
+const BANNER = '<div class="demo top-most" aria-hidden="true"><div class="banner glass"><img src="icon-180.png" alt=""><span class="words"><b>💼 OJT</b><small>Today, 7:30 AM</small></span><small>now</small></div></div>';
+const views = (kind, all, canvas) => `<div class="strip" data-kind="${kind}">${all.map(([id, { label }]) => `<button type="button" data-act="intro-view" data-id="${id}" aria-pressed="${id === (kind === 'who' ? whoId() : themeId())}"><span class="shot"><canvas ${canvas(id)}></canvas></span>${label}</button>`).join('')}</div>`;
+const INTRO = [
+  { id: 'hello', stage: `${BLOOM}<h1 tabindex="-1">Petal</h1><p>Your OJT, one petal at a time</p>`, next: 'Get started' },
+  ...(INSTALL ? [{ id: 'install', title: 'Put me on your Home Screen', later: 'Look around here first', extra: () => `<ol>${(IN_APP
+    ? ['Tap <b>•••</b> in the corner', 'Tap <b>Open in browser</b> or <b>Open in Safari</b>', 'I will show you the next step there']
+    : [`Tap <b>Share</b> ${icon('share')}, maybe under <b>•••</b>`, 'Tap <b>Add to Home Screen</b>, then <b>Add</b>', 'Open <b>Petal</b> from its new icon']).map(t => `<li><span>${t}</span></li>`).join('')}</ol>
+    <p>Set me up there, not here. ${IN_APP ? 'This page' : 'Safari'} and the app save separately.</p>` }] : [
+    { id: 'demo', stage: DEMO, title: 'Say it, and it’s set', text: 'Reminders, alarms, days off, OJT hours and your report, all in one place.' },
+    { id: 'name', title: 'What should I call you?', extra: () => `<input id="name" class="field" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" enterkeyhint="next" value="${esc(pref('name'))}">` },
+    { id: 'view', title: 'Make it yours', text: 'Pick who stands here, and where.', extra: () => views('who', Object.entries(PEOPLE), id => `data-still="${themeId()}" data-who="${id}" data-near="1"`) + views('theme', Object.entries(THEMES).filter(([id]) => id !== 'mine'), id => `data-still="${id}" data-who="${whoId()}"`) },
+    { id: 'alerts', stage: BANNER, title: 'Never miss your shift', text: 'With alerts on, I can remind you even when I am closed.', next: 'Turn on alerts', act: 'intro-alerts', later: 'Not now' },
+    { id: 'ready', stage: BLOOM, title: () => `You’re all set${pref('name') ? `, ${esc(pref('name'))}` : ''}!`, text: 'Want a quick look around first?', next: 'Show me around', act: 'intro-tour', later: 'Start using Petal', done: true },
+  ]),
+];
+const petalSteps = (at, of) => `<p class="steps" role="img" aria-label="Step ${at + 1} of ${of}">${Array.from({ length: of }, (_, n) => `<svg viewBox="-5 -9 10 9.4"${n === at ? ' class="now"' : ''}><use href="#petal"/></svg>`).join('')}</p>`;
+let pages = [], page = 0;
+function startIntro() {
+  pages = INTRO.filter(s => s.id !== 'alerts' || !pref('push'));
+  go('home', true);
+  document.body.append($('#toast'));
+  lift($('#intro'));
+  showIntro(0);
+}
+function showIntro(i) {
+  document.activeElement?.blur(); // saves a name she is still typing
+  const s = pages[i], box = $('#intro'), [stage, pane] = box.querySelectorAll('.stage, .pane'), next = s.done ? 'intro-end' : 'intro-next';
+  page = i;
+  box.dataset.page = s.id;
+  stage.innerHTML = s.stage ?? '';
+  pane.innerHTML = `${s.title ? `${pages.length > 2 ? petalSteps(i - 1, pages.length - 1) : ''}<h2 tabindex="-1">${typeof s.title === 'string' ? s.title : s.title()}</h2>` : ''}${s.text ? `<p>${s.text}</p>` : ''}${s.extra?.() ?? ''}
+    ${s.next || !s.later ? `<button type="button" class="big wide" data-act="${s.act ?? 'intro-next'}">${s.next ?? 'Next'}</button>` : ''}${s.later ? `<button type="button" class="later" data-act="${pages[i + 1] ? next : 'intro-end'}">${s.later}</button>` : ''}`;
+  stillScenes(pane.querySelectorAll('[data-still]'));
+  pane.querySelectorAll('.strip [aria-pressed=true]').forEach(b => { b.parentElement.scrollLeft = b.offsetLeft - b.parentElement.offsetWidth / 2 + b.offsetWidth / 2; });
+  rise(pane);
+  box.querySelector('h1, h2').focus({ preventScroll: true }); // a screen reader starts at the title
+  if (s.done) for (const x of [.25, .5, .75]) burst(innerWidth * x, innerHeight * .28, 9, 120);
+}
+function endIntro(still) {
+  pref('tour', 'done');
+  document.activeElement?.blur();
+  $('#intro').close();
+  document.body.append($('#toast'));
+  go('home', still);
+}
+$('#intro .pane').addEventListener('submit', e => { e.preventDefault(); showIntro(page + 1); });
+$('#intro').addEventListener('cancel', e => { e.preventDefault(); endIntro(); });
+
+// --- tour: points at the real thing on the screen, again from Themes ---
 const TOUR = [
-  ...(INSTALL ? [{ title: 'First, put me on your Home Screen', text: INSTALL }] : []),
-  { title: 'Hi, I’m Petal', text: 'I help you remember your OJT tasks, days off and reports. What should I call you?', extra: () => `<input id="name" class="field" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" enterkeyhint="next" value="${esc(pref('name'))}">` },
-  { title: 'Pick your view', text: 'It moves behind your Home. You can change it anytime.', extra: () => `<div class="views">${Object.entries(THEMES).filter(([id]) => id !== 'mine').map(([id, t]) => `<button type="button" data-act="tour-theme" data-id="${id}" aria-pressed="${id === themeId()}"><span class="shot"><canvas data-still="${id}" data-who="${whoId()}"></canvas></span>${t.label}</button>`).join('')}</div>` },
   { tab: 'home', at: '.askbar', title: 'Just tell me', text: 'Tap the mic and say “set me up 7:30 AM for my OJT”. I set it, show it, and ask if it is correct.' },
   { tab: 'home', at: 'nav .add', title: 'Add a reminder', text: 'Tap the flower. Pick an emoji, date and time, and add photos. Turn on <b>Ring like an alarm</b> when you must not miss it.' },
   { tab: 'home', at: '.note .open', title: 'Change or finish it', text: 'Tap a card to edit its date, time or photos. Tap its circle when you are done.' },
@@ -1416,8 +1474,8 @@ const TOUR = [
   { tab: 'look', at: '[data-act=tour]', title: 'See this again', text: 'Tap here anytime you forget how something works.' },
 ];
 let steps = [], step = 0;
-function startTour(from) {
-  steps = from;
+function startTour() {
+  steps = [...TOUR];
   document.body.append($('#toast'));
   showStep(0);
 }
@@ -1425,14 +1483,12 @@ function showStep(i) {
   const s = steps[i], back = i < step;
   if (!s) return endTour();
   if (s.tab && s.tab !== tab) go(s.tab, true); // still, because the light needs to know where things are
-  if (s.at && !$(s.at)) return steps.splice(i, 1), showStep(back ? i - 1 : i); // nothing to point at, such as a card when there is none yet
+  if (!$(s.at)) return steps.splice(i, 1), showStep(back ? i - 1 : i); // nothing to point at, such as a card when there is none yet
   step = i;
-  $('#tour').classList.toggle('welcome', !s.at);
-  $('#tip').innerHTML = `${s.at ? '' : '<img class="hello-art" src="icon-180.png" alt="">'}<h2>${s.title}</h2><p>${s.text}</p>${s.extra?.() ?? ''}
-    <p class="steps" role="img" aria-label="Step ${i + 1} of ${steps.length}">${steps.map((_, n) => `<svg viewBox="-5 -9 10 9.4"${n === i ? ' class="now"' : ''}><use href="#petal"/></svg>`).join('')}</p>
-    <div class="turns"><button type="button" data-act="${i ? 'tour-back' : 'tour-end'}">${i ? 'Back' : 'Skip'}</button>${i && i < steps.length - 1 ? '<button type="button" data-act="tour-end">Skip</button>' : ''}<button type="button" class="big" data-act="tour-next">${i < steps.length - 1 ? 'Next' : 'Start'}</button></div>`;
+  $('#tip').innerHTML = `<h2>${s.title}</h2><p>${s.text}</p>${s.extra?.() ?? ''}
+    ${petalSteps(i, steps.length)}
+    <div class="turns"><button type="button" data-act="${i ? 'tour-back' : 'tour-end'}">${i ? 'Back' : 'Skip'}</button>${i && i < steps.length - 1 ? '<button type="button" data-act="tour-end">Skip</button>' : ''}<button type="button" class="big" data-act="tour-next">${i < steps.length - 1 ? 'Next' : 'Done'}</button></div>`;
   if (!$('#tour').open) lift($('#tour'));
-  stillScenes(document.querySelectorAll('#tip [data-still]'));
   placeStep();
   rise($('#tip'));
   $('#tip .big').focus({ preventScroll: true });
@@ -1452,8 +1508,6 @@ function placeStep() {
   if (!fits('center')) fits('start'); // a small phone: more room below when it sits at the top
 }
 function endTour() {
-  pref('tour', 'done');
-  document.activeElement?.blur(); // saves a name she is still typing
   $('#tour').close();
   document.body.append($('#toast'));
   go('home');
@@ -1707,11 +1761,24 @@ const actions = {
     if (!n.id) return say('This was only a test, so it will not ring again.');
     if (await put({ ...n, snooze: { for: n.at, until } })) say(`I will ring again at ${clock(new Date(until))}`);
   },
-  tour: () => startTour(TOUR.filter(s => s.at)),
+  intro: () => startIntro(),
+  'intro-next': () => showIntro(page + 1),
+  'intro-back': () => showIntro(page - 1),
+  'intro-end': () => endIntro(),
+  'intro-tour'() { endIntro(true); startTour(); }, // still, because the light needs to know where things are
+  async 'intro-alerts'(b) { b.disabled = true; await setPush(true); b.disabled = false; if (pref('push') && b.isConnected) showIntro(page + 1); },
+  'intro-view'(b) { // the picture behind changes at once, and so do the faces in the other row
+    const { kind } = b.parentElement.dataset;
+    if (kind === 'theme') actions.theme(b); else { actions.who(b); showBackdrop(); }
+    press(b.parentElement, b);
+    const others = [...document.querySelectorAll(`#intro .strip:not([data-kind=${kind}]) canvas`)];
+    for (const c of others) c.dataset[kind === 'theme' ? 'still' : 'who'] = b.dataset.id;
+    stillScenes(others);
+  },
+  tour: () => startTour(),
   'tour-next': () => showStep(step + 1),
   'tour-back': () => showStep(step - 1),
   'tour-end': endTour,
-  'tour-theme'(b) { actions.theme(b); press(b.parentElement, b); },
   'tour-alerts': () => setPush(true),
   toast() { $('#toast').hidden = true; toastRun?.(); },
 };
@@ -1805,6 +1872,6 @@ clearPhotos();
 const QUICK = { ask: () => openChat(), add: () => openForm(), time: () => punch(), today: () => openDay(today()), write: () => { go('story'); openStory(); }, calendar: () => go('all'), alerts: () => openAlarm() };
 const quick = new URLSearchParams(location.search).get('do');
 if (quick) history.replaceState(null, '', location.pathname); // so opening it again starts at Home
-if (!pref('tour')) startTour([...TOUR]); else if (Object.hasOwn(QUICK, quick ?? '')) QUICK[quick]();
+if (!pref('tour')) startIntro(); else if (Object.hasOwn(QUICK, quick ?? '')) QUICK[quick]();
 navigator.storage?.persist?.();
 if (location.hostname !== 'localhost') navigator.serviceWorker?.register('sw.js'); // on localhost the files change all the time
