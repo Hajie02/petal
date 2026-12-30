@@ -1,0 +1,51 @@
+{
+  "name": "Petal",
+  "short_name": "Petal",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fdf1f5",
+  "theme_color": "#2f86d6",
+  "icons": [
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ask Petal",
+      "url": "./?do=ask"
+    },
+    {
+      "name": "Add reminder",
+      "url": "./?do=add"
+    },
+    {
+      "name": "Time in or out",
+      "url": "./?do=time"
+    },
+    {
+      "name": "Mark today",
+      "url": "./?do=today"
+    },
+    {
+      "name": "Write narrative",
+      "url": "./?do=write"
+    },
+    {
+      "name": "Calendar",
+      "url": "./?do=calendar"
+    },
+    {
+      "name": "Alerts",
+      "url": "./?do=alerts"
+    }
+  ]
+}
