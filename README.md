@@ -27,7 +27,7 @@ You need iOS 17.5 or later. Petal is not in the App Store. You add it from Safar
 ## What it does
 
 - **Home:** the time, your week, OJT time in and time out, and what is due
-- **Ask Petal:** type or say "set me up 7:30 AM for my OJT". For harder sentences, turn on **Smarter Ask Petal** in **Themes → Settings**
+- **Ask Petal:** type or say "set me up 7:30 AM for my OJT". To chat with Petal about anything, or for harder sentences, turn on **Smarter Ask Petal** in **Themes → Settings**
 - **Calendar:** days off, holidays, notes and OJT hours, with a daily time record as a Word file
 - **Narrative:** write your report with photos and send it as a Word file
 - **Themes:** 12 moving scenes and 4 characters, or your own picture or video
@@ -43,7 +43,7 @@ Your notes, hours, photos and narratives are not uploaded. Three features send s
 
 - **Alerts:** the times of your reminders go to the alert sender, without their names or notes
 - **Talking to Petal:** your browser's speech service turns your voice into text
-- **Smarter Ask Petal** (off until you turn it on): when Petal is not sure what you mean, your message, your last few messages and your coming reminders go to Google's Gemini, through Petal's own small server. Your voice goes too if your browser cannot turn it into text. [Google may read them and use them to improve its products](https://ai.google.dev/gemini-api/terms), so leave out private things. It is for ages 18 and up.
+- **Smarter Ask Petal** (off until you turn it on): when you chat with Petal, or Petal is not sure what you mean, your message, the last few messages and your coming reminders go to Google's Gemini, through Petal's own small server. Your voice goes too if your browser cannot turn it into text. [Google may read them and use them to improve its products](https://ai.google.dev/gemini-api/terms), so leave out private things. It is for ages 18 and up.
 
 ## Something not working?
 

@@ -1,5 +1,5 @@
 // Bump the version on every release: phones keep the old files until this changes.
-const CACHE = 'petal-v3';
+const CACHE = 'petal-v4';
 importScripts(`alerts.js?${CACHE}`); // the version keeps an old copy from being reused
 const FILES = ['./', 'style.css', 'app.js', 'scene.js', 'docx.js', 'flowers.js', 'understand.js', 'ai.js', 'smalltalk.js', 'hours.js', 'alerts.js', 'manifest.webmanifest', 'fonts/AlloVariable.woff2', 'icon-180.png', 'icon-512.png'];
 

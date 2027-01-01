@@ -1,8 +1,8 @@
 import { THEMES, PEOPLE, startScene, stopScene, stillScenes } from './scene.js';
 import { docx, bytesOf } from './docx.js';
 import { FLOWERS, flowerDefs, petals } from './flowers.js';
-import { understand, moved, best, lookOf } from './understand.js';
-import { askAI, hearAI, unsure } from './ai.js';
+import { understand, moved, best, lookOf, wants } from './understand.js';
+import { askAI, hearAI, unsure, clear, HERE } from './ai.js';
 import { LINES, pick as oneOf } from './smalltalk.js';
 import { shift, lunch, worked, hm, progress } from './hours.js';
 
@@ -136,6 +136,7 @@ const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add);
 const clock = d => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const dayName = date => ({ [today(-1)]: 'Yesterday', [today()]: 'Today', [today(1)]: 'Tomorrow' })[date] ?? new Date(`${date}T00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const when = at => `${dayName(at.slice(0, 10))}, ${clock(new Date(at))}`;
+const inWords = (date, on = '') => dayName(date).replace(/^(?:Today|Tomorrow|Yesterday)$|^/, x => x.toLowerCase() || on); // "tomorrow", "on Mon, Jan 4"
 
 // --- screens ---
 let tab = 'home';
@@ -368,7 +369,7 @@ const screens = {
       <label class="line"><span>Alerts on this phone</span><input type="checkbox" class="switch" id="alerts" ${pref('push') ? 'checked' : ''}></label>
       <button class="line tint" data-act="alarm">${icon('bell')}Test or fix alerts</button>
       <label class="line"><span>Haptics when I tap</span><input type="checkbox" class="switch" id="haptics" ${haptics() ? 'checked' : ''}></label>
-      <label class="line"><span>Smarter Ask Petal<small>When I am not sure what you mean, Google’s AI helps. It gets your message, your last few messages and your coming reminders, and your voice if this browser cannot write it down. Google may read them and use them to improve its products, so leave out private things.</small></span><input type="checkbox" class="switch" id="ai" ${pref('ai') ? 'checked' : ''}></label>
+      <label class="line"><span>Smarter Ask Petal<small>Google’s AI helps me chat with you and understand harder sentences. It gets your message, your last few messages and your coming reminders, and your voice if this browser cannot write it down. Google may read them and use them to improve its products, so leave out private things.</small></span><input type="checkbox" class="switch" id="ai" ${pref('ai') ? 'checked' : ''}></label>
     </div>
     <p class="foot">Alerts work when Petal is closed, but need internet. Narratives and photos stay on this phone only. So do reminders, unless Smarter Ask Petal is on.</p>`,
 };
@@ -913,7 +914,7 @@ view?.addEventListener('scroll', fitStory);
 // --- Ask Petal: she says or types it, Petal sets it, then asks if it is correct. understand.js reads the words, on this phone ---
 let talk = []; // what was said: { me, text } from her, { text, cards, chips } from Petal. It is gone when the app closes
 let about = [], need, prefix = '', back, wipe, answering = false; // the reminders being talked about, what Petal asked for, how to undo, what waits for a yes to delete
-const HELP = ['Set me up 7:30 AM for my OJT', 'What do I have tomorrow?', 'Friday is my day off'];
+const HELP = ['Set me up 7:30 AM for my OJT', 'What do I have tomorrow?', 'Mark Friday as my day off'];
 const CHECK = ['Yes, correct', 'No, fix it'];
 const flip = time => clock(new Date(`2026-01-01T${timeOf(minutesOf(time) + 720)}`)); // the same time in the other half of the day
 const andMore = (list, max) => (list.length > max ? ` I show the first ${max}.` : '');
@@ -940,7 +941,7 @@ function openChat() {
   $('#chat').innerHTML = `<header><span></span><b><svg class="ic" viewBox="-9 -9 18 18" aria-hidden="true"><use href="#flower"/></svg>Ask Petal</b><button data-act="chat-close">Close</button></header><div id="talk" role="log" aria-live="polite"></div>
     <form id="ask"><div class="askbox"><textarea id="ask-text" rows="1" maxlength="500" placeholder="Talk or type here" aria-label="Talk or type here" autocomplete="off" enterkeyhint="send"></textarea><span id="wave" aria-hidden="true">${'<i></i>'.repeat(22)}</span><button type="button" class="mic" data-act="mic" aria-label="Talk">${icon('mic')}</button><button type="button" class="go" data-act="chat-send" aria-label="Send">${icon('send')}</button></div><p id="ask-hint"></p></form>`;
   hint();
-  if (!talk.length) talk.push({ text: `Hi${pref('name') ? ` ${pref('name')}` : ''}! Tell me what to remember and I will set it up.`, chips: HELP });
+  if (!talk.length) talk.push({ text: `Hi${pref('name') ? ` ${pref('name')}` : ''}! I am Petal. How can I help you today? 🌸`, chips: HELP });
   lift($('#chat'));
   drawTalk(true);
 }
@@ -970,13 +971,22 @@ function corrected(list, u) {
   return [...kept, ...free.map(n => [n.id])];
 }
 
-const NO_IDEA = 'Sorry, I did not get that. I can set reminders, mark days, add notes and tell you what is coming up.';
+const noIdea = () => tell(pref('ai') ? oneOf('lost', ['Sorry, I am not sure about that one. Can you say it another way?', 'Hmm, I did not catch that. What do you mean?', 'I am not sure I understand. Tell me a little more?'])
+  : oneOf('lost', ['Sorry, I did not get that. Can you say it another way?', 'I do not know that one, sorry. I am better with reminders, days and your OJT hours.', 'Hmm, that one is too hard for me alone. Smarter Ask Petal, in Themes under Settings, can help me answer.']));
+// What Petal would do, for "Do you want me to …?"
+const WOULD = {
+  add: u => `remind you about “${u.text}”${u.times ? ` ${inWords(u.times[0].slice(0, 10), 'on ')} at ${clockOf(u.times[0].slice(11))}${u.times.length > 1 ? ` and ${plural(u.times.length - 1, 'more time')}` : ''}` : ''}`,
+  mark: u => `mark ${u.days.length > 1 ? plural(u.days.length, 'day') : inWords(u.days[0])} as “${u.label}” on your calendar`,
+  note: u => `write “${u.text}” in your notes for ${inWords(u.day)}`,
+  change: u => `change “${byId(u.id)?.text}”${u.days || u.time ? ` to ${[u.days && inWords(u.days[0]), u.time && clockOf(u.time)].filter(Boolean).join(' at ')}` : ''}`,
+  punch: u => `write ${[u.in && `time in ${clockOf(u.in)}`, u.out && `time out ${clockOf(u.out)}`].filter(Boolean).join(' and ')} for ${inWords(u.day)}`,
+};
 const WHICH = { time: ['What time should it be?', ['7:00 AM', '8:00 AM', '5:00 PM']], date: ['Which day?', ['Tomorrow', 'Monday']], text: ['What should I call it?'], repeat: ['How often?', ['Every day', 'Every weekday', 'Every week', 'Only once']] };
 const REPLIES = {
-  async add(u) {
+  async add(u, asked) {
     if (u.ask) {
       need = u;
-      return u.ask === 'time' ? tell(u.text ? `What time should I remind you about “${u.text}”?` : 'What time?', { chips: WHICH.time[1] })
+      return u.ask === 'time' ? tell(u.text ? `Sure! What time should I remind you about “${u.text}”?` : 'Sure! What time?', { chips: WHICH.time[1] })
         : tell(`OK, ${when(u.times[0])}. What is it for?`, { chips: ['My OJT', 'Submit my report', 'Client makeup'] });
     }
     const twin = notes.find(n => !n.done && n.text === u.text && n.at === u.times[0] && n.repeat === u.repeat);
@@ -984,9 +994,9 @@ const REPLIES = {
     const made = u.times.map(at => ({ id: crypto.randomUUID(), ...lookOf(u.text), text: u.text, more: u.until ? `Until ${clock(new Date(`2026-01-01T${u.until}`))}` : '', repeat: u.repeat, at, photos: [], day: Number(at.slice(8, 10)), ...(u.ring && { ring: true }) }));
     if (!await swap('notes', made.map(n => [n.id, n]))) return;
     about = made.map(n => n.id);
-    const time = u.times[0].slice(11), late = u.moved ? ' That time has passed today, so I set it for the next day.' : '';
-    tell(`Done! I set ${made.length > 1 ? `${made.length} reminders` : 'it'}.${u.ring ? ' It will ring like an alarm.' : ''}${late}${u.guessed ? ` I guessed ${clock(new Date(u.times[0]))}.` : ''} Is it correct?`,
-      { cards: made.slice(0, 7).map(n => ({ id: n.id })), chips: [CHECK[0], ...(u.guessed && made.length === 1 ? [`Make it ${flip(time)}`] : []), CHECK[1]] });
+    const time = u.times[0].slice(11), sure = asked?.need?.ask === 'sure', late = u.moved ? ' That time has passed today, so I set it for the next day.' : '';
+    tell(`Done! I set ${made.length > 1 ? `${made.length} reminders` : 'it'}.${u.ring ? ' It will ring like an alarm.' : ''}${late}${u.guessed ? ` I guessed ${clock(new Date(u.times[0]))}.` : ''}${!sure ? ' Is it correct?' : pref('push') ? '' : ' Alerts are off, so I cannot remind you while I am closed.'}`,
+      { cards: made.slice(0, 7).map(n => ({ id: n.id })), chips: [...(!sure ? [CHECK[0]] : pref('push') ? [] : [['Turn on alerts', 'alarm', '']]), ...(u.guessed && made.length === 1 ? [`Make it ${flip(time)}`] : []), CHECK[1]] });
   },
   async ring() {
     const list = about.map(byId).filter(Boolean);
@@ -1034,7 +1044,7 @@ const REPLIES = {
   list({ what, day }) {
     if (what === 'off') {
       const off = days.filter(d => ['Day off', 'Holiday'].includes(d.label) && d.id >= today()).map(d => d.id).sort();
-      return tell(off.length ? `Your next free day is ${dayName(off[0])}.` : 'No day off is marked yet. You can say “Friday is my day off”.', { cards: off.slice(0, 3) });
+      return tell(off.length ? `Your next free day is ${dayName(off[0])}.` : 'No day off is marked yet. You can say “mark Friday as my day off”.', { cards: off.slice(0, 3) });
     }
     const all = everyTime().filter(n => !n.done).sort((a, b) => a.at.localeCompare(b.at)), end = today(6);
     const list = what === 'day' ? all.filter(n => n.at.startsWith(day)) : what === 'next' ? all.filter(n => n.at > stamp()).slice(0, 1) : all.filter(n => n.at.slice(0, 10) <= end);
@@ -1045,13 +1055,13 @@ const REPLIES = {
   },
   find(u) {
     const n = u.about && best(notes.filter(x => !x.done), u.about);
-    if (!n) return tell(NO_IDEA, { chips: HELP });
+    if (!n) return noIdea();
     about = [n.id];
     tell(`${n.text} is ${when(n.at)}.`, { cards: [{ id: n.id }] });
   },
   async done(u) {
     const n = best(notes.filter(x => !x.done), u.about) ?? (/^(?:it|that|this)?$/i.test(u.about) ? byId(about[0]) : null);
-    if (!n) return tell(`I could not find “${u.about}”.`);
+    if (!n) return tell(u.loose ? 'Nice work! 🎉' : `I could not find “${u.about}”.`);
     if (!await swap('notes', [[n.id, ticked(n)]])) return;
     about = [n.id];
     tell(n.repeat ? 'Nice work! 🎉 I moved it to the next time.' : 'Nice work! 🎉', { cards: [{ id: n.id }], chips: ['Undo'] });
@@ -1074,6 +1084,7 @@ const REPLIES = {
       about = [];
       return tell('Deleted.', { chips: ['Undo'] });
     }
+    if (talk.at(-2)?.casual) return tell(oneOf('yes', ['I am listening. 🌸', 'Nice! Tell me more.', 'Great! Go on.']), { casual: true });
     const n = byId(about[0]);
     if (!n || n.done || !talk.at(-2)?.chips?.includes(CHECK[0])) return tell('Great! 🌸');
     if (pref('push')) tell(`Great! I will remind you ${when(n.at)}. 🌸`);
@@ -1081,6 +1092,7 @@ const REPLIES = {
   },
   async no(u, asked) {
     if (asked.wipe) return tell('OK, I kept it.');
+    if (talk.at(-2)?.casual) return /^(?:no|nope|hindi)\W*$/i.test(talk.at(-1).text) ? tell(oneOf('no', ['OK! 🌸', 'No problem!', 'Alright, no worries.']), { casual: true }) : REPLIES.sorry({}, asked);
     if (about.some(byId)) return tell('Sorry! What should I change? You can also just say it, like “8 AM” or “Friday”.', { chips: ['Change the time', 'Change the day', 'Change the name', 'Change the repeat', ['Open it', 'edit', about[0]], 'Delete it'] });
     if (wrongDay === undefined || !back) return tell('OK. Tell me what to do.', { chips: HELP });
     const run = back;
@@ -1095,13 +1107,28 @@ const REPLIES = {
   chat({ topic }, asked) {
     ({ need, prefix } = asked); // she can still answer what was asked before
     const now = new Date(), coming = everyTime().filter(n => !n.done && n.at > stamp()).sort((a, b) => a.at.localeCompare(b.at));
-    tell(oneOf(topic, LINES[topic]({ name: pref('name') ? ` ${pref('name')}` : '', hour: now.getHours(), clock: clock(now), date: longDay(now), left: coming.filter(n => n.at.startsWith(today())).length, next: coming[0] && `${coming[0].text}, ${when(coming[0].at)}` })));
+    tell(oneOf(topic, LINES[topic]({ name: pref('name') ? ` ${pref('name')}` : '', hour: now.getHours(), clock: clock(now), date: longDay(now), left: coming.filter(n => n.at.startsWith(today())).length, next: coming[0] && `${coming[0].text}, ${when(coming[0].at)}` })), { casual: true, ...(topic === 'danger' && { danger: true, chips: [['Call 0917-899-8727', 'call', '']] }) });
   },
-  say: ({ text }) => tell(text, { ai: true }),
-  help: () => tell('I can set reminders, change or delete them, mark days, add notes, count your OJT hours and tell you what is coming up.', { chips: HELP }),
-  unknown: () => tell(NO_IDEA, { chips: HELP }),
+  // She named a plan but did not ask for anything, so Petal asks once.
+  maybe({ u, p }) {
+    need = { ask: 'sure', u, p };
+    tell(`${u.label === 'Sick' ? 'Oh no, I hope you feel better soon! ' : ''}Do you want me to ${(u.list ?? [u]).map(a => WOULD[a.do](a)).join(', and ')}?`, { chips: ['Yes, please', 'No, thanks'] });
+  },
+  all: ({ list }) => follow(list),
+  // She says that Petal misunderstood. `off` is true when what Petal had just set is gone again.
+  sorry({ topic }, asked, off) {
+    const then = off ? 'Sorry about that! I misunderstood you, so I took it back.' : 'Sorry about that! I misunderstood you.';
+    if (!topic) return tell(`${then} What did you mean?`, { casual: true });
+    REPLIES.chat({ topic }, {});
+    talk.at(-1).text = `${then} ${talk.at(-1).text}`;
+    drawTalk(true);
+  },
+  say: ({ text }) => tell(text, { ai: true, casual: true }),
+  help: () => tell('Of course! What do you need? I can chat with you, set reminders, change or delete them, mark days, add notes, count your OJT hours and tell you what is coming up.', { chips: HELP }),
+  unknown: noIdea,
   open({ where }) { $('#chat').close(); ({ narrative: () => go('story'), themes: () => go('look'), home: () => go('home') }[where] ?? QUICK[where])(); },
 };
+let told; // what she last told Petal without asking for anything, for a "remind me" right after it
 let wrongDay; // the sentence to finish after a wrong day: "mark @ as Day off"
 async function hear(text) {
   text = text.trim();
@@ -1109,24 +1136,61 @@ async function hear(text) {
   answering = true;
   talk.push({ me: true, text });
   drawTalk(true);
-  const asked = { need, prefix, wipe }, last = byId(about[0]), options = { last: last && !last.done ? last : undefined, need };
+  const asked = { need, prefix, wipe }, last = byId(about[0]), options = { last: last && !last.done ? last : undefined, need, told };
   need = wipe = undefined;
   prefix = '';
   let u = understand(text, options);
   if (asked.prefix && !['stop', 'undo', 'no'].includes(u.do)) { const whole = understand(asked.prefix.replace('@', () => text)); if (whole.do === 'note' || whole.days?.length) u = whole; }
+  told = u.loose || u.do === 'maybe' ? text : undefined;
   try {
-    const open = notes.filter(n => !n.done), answers = talk.at(-2)?.ai && !['stop', 'undo', 'chat'].includes(u.do); // the AI asked her something
-    const plan = pref('ai') && (answers || unsure(u, text, name => best(open, name))) && await think(text);
-    if (!plan) return await REPLIES[u.do](u, asked);
-    for (const a of plan) { if (a.id) about = [a.id]; await REPLIES[a.do](a, {}); }
+    const off = u.do === 'sorry' && talk.at(-2)?.chips?.includes(CHECK[1]) && await takeBack();
+    const open = notes.filter(n => !n.done), agreed = asked.need?.u && u === asked.need.u, answers = talk.at(-2)?.ai && !clear(u); // the AI may have asked her something
+    const plan = pref('ai') && !agreed && (answers || unsure(u, text, name => best(open, name))) && await think(text);
+    const heavy = talk.at(-2)?.casual && talk.slice(-7, -1).some(m => m.danger) && !HERE.includes(u.topic); // she may hurt herself, so a "no" must not get "No problem!"
+    if (!plan && heavy && ['chat', 'yes', 'no', 'sorry', 'stop', 'unknown'].includes(u.do)) return REPLIES.chat({ topic: 'care' }, asked);
+    if (!plan) return await REPLIES[u.do](u, asked, off);
+    const invited = answers && u.do !== 'maybe' && talk.at(-2).text.includes('?'); // she answers the AI's question
+    const sly = invited || wants(text) ? [] : plan.filter(a => WOULD[a.do]); // the AI wants to do what she did not ask for
+    if (!sly.length) return await follow(plan, off);
+    REPLIES.maybe({ u: sly.length > 1 ? { do: 'all', list: sly } : sly[0] });
+    if (off) tookBack();
   } finally { answering = false; }
+}
+// Does everything the AI planned. One undo takes all of it back.
+async function follow(plan, off) {
+  const backs = [];
+  for (const a of plan) {
+    if (a.do === 'undo') { off ||= await takeBack(); continue; }
+    if (a.id) about = [a.id];
+    const was = back;
+    await REPLIES[a.do](a, {});
+    if (back && back !== was) backs.unshift(back);
+  }
+  if (backs.length > 1) back = async () => { for (const undo of backs) if (!await undo()) return false; return true; };
+  if (talk.at(-1).me) return off ? REPLIES.sorry({}, {}, true) : tell('There is nothing to undo.');
+  if (off) tookBack();
+}
+// The AI does not know if an undo worked, so Petal says it.
+function tookBack() {
+  const m = talk.at(-1);
+  m.text = m.ai ? `${m.text} I took back what I just did.` : `I took back the last one. ${m.text}`;
+  drawTalk(true);
+}
+// Undoes the last thing without a word. What she did not ask for should not stay.
+async function takeBack() {
+  const run = back;
+  back = null;
+  about = [];
+  return !!run && await run();
 }
 // Google's AI reads what the rules could not. Without an answer from it, the rules' own answer is used.
 async function think(text) {
   hint();
   talk.push({ thinking: true });
   drawTalk(true);
-  try { return await askAI(text, notes, talk.filter(m => m.text)); } catch (e) {
+  const shown = c => (typeof c === 'string' ? `${c} ${days.find(d => d.id === c)?.label ?? ''}` : byId(c.id) ? `${byId(c.id).text}, ${byId(c.id).at}` : 'deleted');
+  const said = talk.filter(m => m.text).map(m => ({ me: m.me, text: m.cards?.length ? `${m.text} [${m.cards.map(shown).join('; ')}]` : m.text })); // what the cards say, so "the other one" makes sense
+  try { return await askAI(text, notes, said); } catch (e) {
     hint(e.message === 'limit' ? 'The free AI limit is used up for now, so I used my own rules.' : 'I could not reach the AI, so I used my own rules.');
   } finally { talk = talk.filter(m => !m.thinking); drawTalk(); }
 }
@@ -1789,6 +1853,7 @@ const actions = {
   },
   mic: () => listen(),
   alarm: () => openAlarm(),
+  call: () => { location.href = 'tel:09178998727'; },
   'alarm-close': () => $('#alarm').close(),
   'alarm-on': () => setPush(true),
   // A real reminder, so it takes the whole way: this phone, the sender, and back.

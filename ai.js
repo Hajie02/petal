@@ -12,7 +12,7 @@ export async function askAI(said, notes, talk) {
   const now = new Date(), coming = notes.filter(n => !n.done).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 40);
   const { actions } = await send(JSON.stringify({
     said, now: `${now.toLocaleDateString('en-US', { weekday: 'long' })} ${stamp(now)}`,
-    notes: coming.map(({ text, at, repeat }) => ({ text, at, repeat })), talk: talk.slice(-7, -1).map(({ me, text }) => ({ me, text })),
+    notes: coming.map(({ text, at, repeat }) => ({ text, at, repeat })), talk: talk.slice(-13, -1),
   }), 'application/json');
   return checked(actions, coming, now);
 }
@@ -20,7 +20,21 @@ export const hearAI = async sound => (await send(sound, sound.type)).heard;
 
 // The rules did not get it, or they would save a name that is half a sentence ("Client ako, pa-remind naman the night before").
 const LEFTOVER = /\b(?:ako|ko|mo|naman|yung|kasi|pero|tapos|before|after|remind|so|if|because|then)\b|\d\s*[ap]m\b/i;
-export const unsure = (u, text, known) => ['unknown', 'again'].includes(u.do) || (u.about && !known(u.about)) || (u.do === 'find' && !(u.about && /^(?:when|what time|kailan|anong oras)\b/i.test(text))) || (['add', 'mark'].includes(u.do) && (LEFTOVER.test(u.text ?? u.label ?? '') || (u.text ?? '').split(' ').length > 9));
+// Talk that deserves a real answer goes too. Short ones like hello and thanks stay here, so they are quick. Who made Petal is never sent.
+const DEEPER = ['rough', 'joke', 'cheer', 'rude', 'confused', 'talk', 'sure'];
+export const HERE = ['danger', 'maker', 'who', 'time', 'date', 'age', 'song'];
+const NAMELESS = /\b(?:it|that|this|them|those|one|yan|iyan|'yan|yun|iyon)\b/i; // "remind me about that": only the earlier messages say what
+export function unsure(u, text, known) {
+  if (u.do === 'maybe') return unsure(u.u, text, known);
+  if (u.do === 'chat') return !!u.loose || DEEPER.includes(u.topic) || (!HERE.includes(u.topic) && text.split(' ').length > 7);
+  if (u.do === 'sorry') return !u.topic;
+  if (['unknown', 'again'].includes(u.do) || (u.about && !known(u.about))) return true;
+  if (u.do === 'find') return !(u.about && /^(?:when|what time|kailan|anong oras)\b/i.test(text));
+  if (u.do === 'add' && !u.text && (u.ask === 'time' || NAMELESS.test(text))) return true;
+  return ['add', 'mark'].includes(u.do) && (LEFTOVER.test(u.text ?? u.label ?? '') || (u.text ?? '').split(' ').length > 9);
+}
+// After a question from the AI, only these still mean what the rules think. "Yes" or "3 pm" is an answer to it.
+export const clear = u => ['stop', 'undo', 'chat', 'list', 'hours', 'punch', 'open', 'mark', 'note', 'help'].includes(u.do) || (u.do === 'add' && !u.ask);
 
 const pad = n => String(n).padStart(2, '0');
 const stamp = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -44,10 +58,10 @@ export function checked(actions, coming, now = new Date()) {
     if (a.do === 'note') return text && days.length && { do: 'note', day: days[0], text };
     if (a.do === 'punch') return (start || end) && (days[0] ?? '') <= stamp(now).slice(0, 10) && { do: 'punch', day: days[0] ?? stamp(now).slice(0, 10), said: true, in: start, out: end };
     if (a.do === 'list') return days.length ? { do: 'list', what: 'day', day: days[0] } : { do: 'list', what: 'week' };
-    if (a.do === 'hours') return { do: 'hours' };
-    return a.do === 'say' && words(a.text, 400) && { do: 'say', text: words(a.text, 400) };
+    if (a.do === 'hours' || a.do === 'undo') return { do: a.do };
+    return a.do === 'say' && words(a.text, 1000) && { do: 'say', text: words(a.text, 1000) };
   }).filter(Boolean);
   // Petal says what it did by itself, so next to other actions only a question stays
-  const plan = good.some(a => a.do !== 'say') ? good.filter(a => a.do !== 'say' || a.text.includes('?')) : good;
+  const plan = good.some(a => !['say', 'undo'].includes(a.do)) ? good.filter(a => a.do !== 'say' || a.text.includes('?')) : good;
   return plan.length ? plan : undefined;
 }
