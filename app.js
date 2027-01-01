@@ -2,6 +2,7 @@ import { THEMES, PEOPLE, startScene, stopScene, stillScenes } from './scene.js';
 import { docx, bytesOf } from './docx.js';
 import { FLOWERS, flowerDefs, petals } from './flowers.js';
 import { understand, moved, best, lookOf } from './understand.js';
+import { askAI, hearAI, unsure } from './ai.js';
 import { LINES, pick as oneOf } from './smalltalk.js';
 import { shift, lunch, worked, hm, progress } from './hours.js';
 
@@ -367,8 +368,9 @@ const screens = {
       <label class="line"><span>Alerts on this phone</span><input type="checkbox" class="switch" id="alerts" ${pref('push') ? 'checked' : ''}></label>
       <button class="line tint" data-act="alarm">${icon('bell')}Test or fix alerts</button>
       <label class="line"><span>Haptics when I tap</span><input type="checkbox" class="switch" id="haptics" ${haptics() ? 'checked' : ''}></label>
+      <label class="line"><span>Smarter Ask Petal<small>When I am not sure what you mean, Google’s AI helps. It gets your message, your last few messages and your coming reminders, and your voice if this browser cannot write it down. Google may read them and use them to improve its products, so leave out private things.</small></span><input type="checkbox" class="switch" id="ai" ${pref('ai') ? 'checked' : ''}></label>
     </div>
-    <p class="foot">Alerts work when Petal is closed, but need internet. Reminders, narratives and photos stay on this phone only.</p>`,
+    <p class="foot">Alerts work when Petal is closed, but need internet. Narratives and photos stay on this phone only. So do reminders, unless Smarter Ask Petal is on.</p>`,
 };
 function render() {
   $('#view').innerHTML = screens[tab]();
@@ -918,6 +920,7 @@ const andMore = (list, max) => (list.length > max ? ` I show the first ${max}.` 
 
 const bubble = (m, i) => {
   const cards = (m.cards ?? []).map(c => (typeof c === 'string' ? dayCard(c) : byId(c.id) && card({ ...byId(c.id), ...(c.at && { at: c.at }) }))).filter(Boolean).join('');
+  if (m.thinking) return '<div class="said"><p class="dots" role="img" aria-label="Petal is thinking"><i></i><i></i><i></i></p></div>';
   return `<div class="said${m.me ? ' me' : ''}">${m.text ? `<p>${esc(m.text)}</p>` : ''}${cards}${m.chips && i === talk.length - 1 ? `<div class="chips">${m.chips.map(c => (Array.isArray(c) ? `<button data-act="${c[1]}" data-id="${esc(c[2])}">${c[0]}</button>` : `<button data-act="chat-say">${esc(c)}</button>`)).join('')}</div>` : ''}</div>`;
 };
 const dayCard = id => {
@@ -941,7 +944,7 @@ function openChat() {
   lift($('#chat'));
   drawTalk(true);
 }
-const hint = text => { $('#ask-hint').textContent = text ?? (deaf ? (touch.matches ? 'Tap the box, then the mic on your keyboard, and talk.' : `${deaf} ${navigator.userAgent.includes('Windows') ? 'Press Windows + H to talk' : 'Type instead'}, or open Petal in Chrome.`) : ''); };
+const hint = text => { $('#ask-hint').textContent = text ?? (deaf && !taped() ? (touch.matches ? 'Tap the box, then the mic on your keyboard, and talk.' : `${deaf} ${navigator.userAgent.includes('Windows') ? 'Press Windows + H to talk' : 'Type instead'}, or open Petal in Chrome.`) + (pref('ai') ? '' : ' Or turn on Smarter Ask Petal in Themes, under Settings.') : ''); };
 
 // Saves [id, new record or nothing] pairs and remembers how it was before.
 async function swap(store, pairs) {
@@ -1094,6 +1097,7 @@ const REPLIES = {
     const now = new Date(), coming = everyTime().filter(n => !n.done && n.at > stamp()).sort((a, b) => a.at.localeCompare(b.at));
     tell(oneOf(topic, LINES[topic]({ name: pref('name') ? ` ${pref('name')}` : '', hour: now.getHours(), clock: clock(now), date: longDay(now), left: coming.filter(n => n.at.startsWith(today())).length, next: coming[0] && `${coming[0].text}, ${when(coming[0].at)}` })));
   },
+  say: ({ text }) => tell(text, { ai: true }),
   help: () => tell('I can set reminders, change or delete them, mark days, add notes, count your OJT hours and tell you what is coming up.', { chips: HELP }),
   unknown: () => tell(NO_IDEA, { chips: HELP }),
   open({ where }) { $('#chat').close(); ({ narrative: () => go('story'), themes: () => go('look'), home: () => go('home') }[where] ?? QUICK[where])(); },
@@ -1110,7 +1114,21 @@ async function hear(text) {
   prefix = '';
   let u = understand(text, options);
   if (asked.prefix && !['stop', 'undo', 'no'].includes(u.do)) { const whole = understand(asked.prefix.replace('@', () => text)); if (whole.do === 'note' || whole.days?.length) u = whole; }
-  try { await REPLIES[u.do](u, asked); } finally { answering = false; }
+  try {
+    const open = notes.filter(n => !n.done), answers = talk.at(-2)?.ai && !['stop', 'undo', 'chat'].includes(u.do); // the AI asked her something
+    const plan = pref('ai') && (answers || unsure(u, text, name => best(open, name))) && await think(text);
+    if (!plan) return await REPLIES[u.do](u, asked);
+    for (const a of plan) { if (a.id) about = [a.id]; await REPLIES[a.do](a, {}); }
+  } finally { answering = false; }
+}
+// Google's AI reads what the rules could not. Without an answer from it, the rules' own answer is used.
+async function think(text) {
+  hint();
+  talk.push({ thinking: true });
+  drawTalk(true);
+  try { return await askAI(text, notes, talk.filter(m => m.text)); } catch (e) {
+    hint(e.message === 'limit' ? 'The free AI limit is used up for now, so I used my own rules.' : 'I could not reach the AI, so I used my own rules.');
+  } finally { talk = talk.filter(m => !m.thinking); drawTalk(); }
 }
 $('#chat').addEventListener('submit', e => { e.preventDefault(); actions['chat-send'](); });
 $('#chat').addEventListener('close', () => ear?.halt());
@@ -1123,13 +1141,44 @@ const Speech = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const touch = matchMedia('(pointer: coarse)');
 const NO_VOICE = 'This browser cannot turn voice into text.';
 let ear, deaf = Speech ? '' : NO_VOICE, tongue = 'en-PH'; // `deaf` says why it cannot listen
+// Where the browser cannot write down her voice (Brave, many Home Screen apps), Petal records it and Google's AI writes it down, if she turned that on.
+const taped = () => pref('ai') && window.MediaRecorder && deaf && (deaf === NO_VOICE || touch.matches);
+// Has the same methods and events as the browser's own, so listen() works with both.
+class Tape {
+  async start() {
+    try { this.sound = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return this.onerror({ error: 'not-allowed' }); }
+    if (this.off) return this.free();
+    const mimeType = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
+    this.tape = new MediaRecorder(this.sound, { mimeType, audioBitsPerSecond: 32000 });
+    this.tape.ondataavailable = e => parts.push(e.data);
+    this.tape.onstop = async () => {
+      this.free();
+      if (this.off) return;
+      hint('Writing down what you said…');
+      let wrong = '';
+      try {
+        const transcript = await hearAI(new Blob(parts, { type: mimeType.split(';')[0] }));
+        if (this.off) return;
+        if (transcript) this.onresult({ results: [[{ transcript }]] }); else wrong = 'I did not hear anything. Tap the mic and try again.';
+      } catch (e) { wrong = e.message === 'limit' ? 'The free AI limit is used up for now. Please type instead.' : 'I could not write that down. Check your internet and try again.'; }
+      if (this.off) return;
+      hint(wrong);
+      this.onend();
+    };
+    this.tape.start();
+    this.onstart();
+  }
+  free() { this.sound.getTracks().forEach(t => t.stop()); }
+  stop() { if (this.tape?.state === 'recording') this.tape.stop(); }
+  abort() { this.off = true; this.stop(); }
+}
 // Listens until she taps the square or sends, however long she thinks. The words go in the box, so she can fix them first.
 function listen() {
   if (ear && !ear.done) return ear.started ? ear.finish() : ear.cannot();
   ear?.halt();
   const box = $('#ask-text');
-  if (!Speech || deaf && touch.matches) { hint(); return box.focus(); } // a computer tries again: she may have allowed the mic since
-  const me = ear = new Speech(), dots = $('#wave').children, loud = Array(dots.length).fill(0);
+  if (!taped() && (!Speech || deaf && touch.matches)) { hint(); return box.focus(); } // a computer tries again: she may have allowed the mic since
+  const me = ear = new (taped() ? Tape : Speech)(), dots = $('#wave').children, loud = Array(dots.length).fill(0);
   let failed, slow, quiet, beat, last = 0, level = 0, kept = box.value.trim(); // `kept` is what was in the box before
   const show = on => {
     $('#ask').classList.toggle('hearing', on);
@@ -1145,7 +1194,7 @@ function listen() {
     }, 90);
   };
   const stop = () => { clearTimeout(slow); clearTimeout(quiet); show(false); me.quit?.(); if (ear === me) ear = null; };
-  const rest = () => { clearTimeout(quiet); quiet = setTimeout(() => { me.halt(); if (!box.value) hint('I did not hear anything. Tap the mic and try again.'); }, 60000); }; // she may have walked away
+  const rest = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (me.sound) return me.finish(); me.halt(); if (!box.value) hint('I did not hear anything. Tap the mic and try again.'); }, 60000); }; // she may have walked away
   me.halt = () => { stop(); me.abort(); };
   // The last word may still be on its way, so it waits a moment for it. `then` runs after that.
   me.finish = then => {
@@ -1155,16 +1204,16 @@ function listen() {
     clearTimeout(quiet);
     show(false);
     me.stop();
-    quiet = setTimeout(me.over, 1200);
+    quiet = setTimeout(me.over, me.sound ? 30000 : 1200); // a recording is written down first
   };
   me.over = () => { if (ear !== me) return; me.halt(); fit(); if (me.then) me.then(); else if (!touch.matches) box.focus(); };
-  const cannot = me.cannot = (why = 'The mic is blocked here.') => { failed = true; deaf = why; me.halt(); hint(); box.focus(); move($('#ask-hint'), [{ scale: 1 }, { scale: 1.06 }, { scale: 1 }], { duration: 500 }); };
+  const cannot = me.cannot = (why = 'The mic is blocked here.') => { failed = true; deaf = why; me.halt(); if (taped() && !(me instanceof Tape)) return listen(); hint(); box.focus(); move($('#ask-hint'), [{ scale: 1 }, { scale: 1.06 }, { scale: 1 }], { duration: 500 }); };
   Object.assign(me, { lang: tongue, interimResults: true, continuous: true });
   me.onstart = () => {
     last = Date.now();
     if (me.started) return;
     me.started = true;
-    deaf = '';
+    if (!me.sound) deaf = '';
     clearTimeout(slow);
     hint();
     rest();
@@ -1204,14 +1253,15 @@ function listen() {
   show(true);
   try { me.start(); } catch { cannot(); }
 }
-// On a computer the dots follow how loud she is. Nothing is recorded. A phone lets one thing use the mic, so there they follow her words.
+// On a computer the dots follow how loud she is. A phone lets one thing use the mic, so there they follow her words, or the recording.
 async function loudness(me) {
-  if (touch.matches || !window.chrome) return;
-  const sound = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
+  if (!me.sound && (touch.matches || !window.chrome)) return;
+  const sound = me.sound ?? await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
   if (!sound) return;
   const room = new AudioContext(), meter = room.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512);
   me.quit = () => { sound.getTracks().forEach(t => t.stop()); room.close(); me.quit = null; };
   if (ear !== me || me.done) return me.quit();
+  room.resume(); // an iPhone starts it paused
   room.createMediaStreamSource(sound).connect(meter);
   me.level = () => { meter.getByteTimeDomainData(wave); return Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); };
 }
@@ -1732,7 +1782,7 @@ const actions = {
     if (ear?.started) return ear.finish(actions['chat-send']); // it comes back here with her last word
     ear?.halt();
     const box = $('#ask-text'), text = box.value;
-    if (!text.trim()) return;
+    if (!text.trim() || answering) return;
     box.value = '';
     fit();
     hear(text);
@@ -1808,6 +1858,7 @@ document.addEventListener('change', async e => {
   if (e.target.dataset.widget) pref('hidden', [...document.querySelectorAll('[data-widget]:not(:checked)')].map(w => w.dataset.widget).join(' '));
   if (id === 'alerts') setPush(checked);
   if (id === 'motion') pref('motion', checked ? 'on' : 'off');
+  if (id === 'ai') pref('ai', checked ? 'on' : '');
   if (id === 'haptics') { pref('haptics', checked ? 'on' : 'off'); layTicks(); }
   if (e.target.matches('.switch') && !iosTick) buzz();
   if (id === 'frame' && files[0]) {
