@@ -157,14 +157,17 @@ const LEAD = [
   '(?:i|we)(?:\'d| would)? (?:want|need|like)(?: (?:you|petal|the app))?(?: to)?\\b', '(?:just|also|and|then|let\'?s)\\b',
   '(?:set|create|add|schedule|mag-?set|maglagay|gumawa)\\b(?: (?:me|for me|us|ka|ng|mo))*(?: up)?(?: (?:an?|the|my|another|one)\\b)?(?: new)?(?: (?:reminder|alarm|alert|notification|schedule|appointment)s?\\b)?',
   '(?:make|put|give|need|want)\\b(?: me)?(?: (?:an?|the|my|another))?(?: new)? (?:reminder|alarm|alert|notification)s?\\b', '(?:make|give) me\\b', '(?:remind|notify|alert|tell|ping|wake)\\s+(?:me|us)(?:\\s+up)?\\b',
-  '(?:i|pa|ipa|paki|mag)?[- ]?(?:remind|alarm|set|add|sched|lagay|paalala(?:han(?:an)?)?|alala)(?: (?:mo|nyo|niyo))?(?: (?:nga|naman|na|po))*(?: (?:ako|sa akin|sakin))?\\b', '(?:gising(?:in)?|ilagay|lagyan|gawan|tandaan)(?: (?:mo(?:ng)?|nyo))?(?: (?:nga|naman|na|po))*(?: ako)?\\b', '(?:on|in|to|sa) (?:my |the )?(?:calendar|kalendaryo|schedule)(?: ko)?\\b', 'make sure(?: that)?(?: (?:i|to))?\\b', '(?:yung|ung|iyong|naman|nga|po)\\b', '(?:don\'?t(?: let me)?|do not) forget\\b', 'remember\\b', '(?:hu)?wag (?:mo(?:ng)? )?(?:ka)?kalimutan\\b', '(?:a |the )?(?:reminder|alarm|alert)s?\\b',
+  '(?:i|pa|ipa|paki|mag)?[- ]?(?:remind|alarm|set|add|sched|lagay|paalala(?:han(?:an)?)?|alala)(?: (?:mo|nyo|niyo))?(?: (?:nga|naman|na|po))*(?: (?:a?ko|sa akin|sakin))?\\b', '(?:gising(?:in)?|ilagay|lagyan|gawan|tandaan)(?: (?:mo(?:ng)?|nyo))?(?: (?:nga|naman|na|po))*(?: ako)?\\b', '(?:on|in|to|sa) (?:my |the )?(?:calendar|kalendaryo|schedule)(?: ko)?\\b', 'make sure(?: that)?(?: (?:i|to))?\\b', '(?:yung|ung|iyong|naman|nga|po)\\b', '(?:don\'?t(?: let me)?|do not) forget\\b', 'remember\\b', '(?:hu)?wag (?:mo(?:ng)? )?(?:ka)?kalimutan\\b', '(?:a |the )?(?:reminder|alarm|alert)s?\\b',
   '(?:it\'?s|it is|that)\\b', '(?:i|we)(?:\'ve| have)(?: got)?(?: to)?\\b', '(?:meron|may|mayroon)(?: akong?)?\\b', '(?:to|for|about|of|at|on|by|in|na|ng|para(?: sa)?|sa|ang|my|the|an?|akin|ako)\\b', '[-–:,.;!?]+'].map(s => re(`^\\s*${s}\\s*`));
 const TAIL = re('(?:\\s*[-–:,.;!?]+|\\s+(?:(?:on|in|to|sa) (?:my |the )?(?:calendar|kalendaryo|schedule)(?: ko)?|a?ko|nga|naman|at|on|for|to|by|in(?<!\\btime in)|every|and|please|pls|po|ng|sa|na|instead|ok(?:ay)?|from now|about|with|my|the|a|too|thanks?|thank you))\\s*$');
 const POINTS = /^(?:(?:it|that|this|them|those|one|the|same|other|another|time|day|again|too|instead|yan|iyan|yun|iyon)\b\s*)+$/i; // "set it again": a name that only points to something said before is no name
+// " to prepare my kit" starts what she has to do. " to the salon" and "flight to Cebu" do not.
+const TO = '(?<!\\b(?:go(?:es|ing)?|trip|flight|ride|drive|travel\\w*|bus|back|return\\w*|way|visit|needs?|have|has|wants?|plan|time|due|able|used|supposed|listen\\w*|talk\\w*))\\s+(?=to\\s+(?!(?:the|my|an?|our|your|his|her|work|school|ojt|duty|class)\\b)|para\\s+(?:mag|um|ma|i-)[a-z-]+)';
 function title(rest) {
-  let s = rest.replace(/\s+/g, ' ').trim();
+  let s = rest.replace(/\bbefore (?:i|we) forget\b/i, ' ').replace(/\s+/g, ' ').trim();
   for (let was; was !== s;) { was = s; for (const x of LEAD) s = s.replace(x, ''); }
   for (let was; was !== s;) { was = s; s = s.replace(TAIL, ''); }
+  s = s.replace(re(`^((?:before|after)\\s.+?)(?:,?\\s+remind me)?${TO}to\\s+(.+)$`), (_, when, what) => `${what} ${when[0].toLowerCase()}${when.slice(1)}`); // "before bed to remove my makeup"
   s = s.trim().replace(/\bojt\b/gi, 'OJT');
   if (POINTS.test(s)) return '';
   return s.slice(0, 1).toUpperCase() + s.slice(1, 120);
@@ -207,7 +210,7 @@ const WHAT = '(?:it|this|that|them|the (?:reminder|alarm|time|date|day)|time|dat
 
 // Petal sets a reminder only when she asks for one. "I have class tomorrow" is talk, and "OJT 8 am bukas" gets one short question first.
 const START = "^(?:(?:hey|hi|hello|ok(?:ay)?|so|and|then|also|now|just|yes|no|sige|please|pls|kindly|petal|(?:can|could|will|would) (?:you|u|we|i)|(?:i|we) (?:just |really )?(?:want|need|would like) you to|(?:i|we) (?:just |really )?(?:want|would like) to|i'd like(?: you)? to|go ahead and|paki)[\\s,!.-]+)*";
-const ASKS = re(`${START}(?:remind|reminder|alarm|(?:alert|notify|ping) me|tell me (?:at|by) \\d|(?:i-?|pa-?)?set|(?:i-?)?sched(?:ule)?|add|wake me|paalala\\w*|remember to|(?:don'?t|do not) forget|don'?t let me|make sure (?:that )?(?:i|to))\\b|\\b(?:remind (?:me|us)|help me (?:to )?remember|wake me|gisingin|don'?t let me forget|(?:i-?|(?:pa|ipa|paki|mag)[- ]?)(?:remind|alarm|paalala|alala|set|add|sched|lagay|note)\\w*|i (?:remind|alarm|set|add|note) (?:mo|nyo)|ako(?:ng)? i (?:remind|alarm)|(?:gising|lagay|lagyan|gawan|tandaan) (?:mo|nyo)\\w*|(?:hu)?wag (?:mo(?:ng)? )?(?:ka)?kalimutan|paalala(?:ha)n\\w*)\\b`);
+const ASKS = re(`${START}(?:remind|reminder|alarm|(?:alert|notify|ping) me|tell me (?:at|by) \\d|(?:i-?|pa-?)?set|(?:i-?)?sched(?:ule)?|add|wake me|paalala\\w*|remember to|(?:don'?t|do not) forget|don'?t let me|make sure (?:that )?(?:i|to))\\b|\\b(?:remind (?:me|us|mo|nyo|niyo)|help me (?:to )?remember|wake me|gisingin|don'?t let me forget|(?:i-?|(?:pa|ipa|paki|mag)[- ]?)(?:remind|alarm|paalala|alala|set|add|sched|lagay|note)\\w*|i (?:remind|alarm|set|add|note) (?:mo|nyo)|ako(?:ng)? i (?:remind|alarm)|(?:gising|lagay|lagyan|gawan|tandaan) (?:mo|nyo)\\w*|(?:hu)?wag (?:mo(?:ng)? )?(?:ka)?kalimutan|paalala(?:ha)n\\w*)\\b`);
 const FOR_ONE = /\b(?:set|create|make|add|put|need|want|give me|new|another)\b(?:\W+[\w:.]+){0,4}?\W+(?:reminder|alarm)s?\b|\b(?:put|add|save|write)\b.+\b(?:on|in|to|sa) (?:my |the )?(?:calendar|kalendaryo|schedule|reminders)\b/i, TOLD = /^(?:should|shall|did|does|do|is|are|was|were|has|have (?:i|we|you)|why|who|which|where)\b|^(?:i|we) (?:forgot|already|always|usually|never|did|have|had|was|were|am|just (?!want|need))|^(?:he|she|they|someone|my \w+) (?:set|made|put|added|already|has|had|did)\b/i; // "I forgot to set my alarm" asks for nothing
 const TALKS = re("\\?\\s*$|\\b(?:i|i'm|im|i'll|i've|i'd|we|we're|we'll|you|he|she|they|it's|its|is|are|was|were|has|have|had|ako|ko|akong|kong|kami|tayo|siya|sila|kita|niya|may(?! ?\\d)|meron|mayroon|let'?s|gonna|can|could|should|would|do|does|did|not|(?:did|do|does|is|was|are|were|have|has|had|ca|wo|could|would|should)n'?t|starts?|ends?|begins?|said|went|came|feels?|like|love|hate)\\b");
 const asks = low => (ASKS.test(low) || (!TOLD.test(low) && (FOR_ONE.test(low) || (/\b(?:reminder|alarm)\b/i.test(low) && !TALKS.test(low))))) && !/^(?:you|they|these|those|did|why|do|does|thanks?)\b.*\bremind me\b/i.test(low);
@@ -221,11 +224,12 @@ const DOES = ['delete', 'undo', 'change', 'done', 'mark', 'note', 'list', 'find'
 const SETS = '(?:i-?)?(?:set(?:ting)?|remind(?:er|ers|ing)?|alarms?|schedul\\w+|add(?:ing)?|creat\\w+)\\b';
 const REFUSES = re(`^no (?:more )?(?:reminder|alarm)s?\\b|(?<!\\bi )\\b(?:do not|don'?t|never|stop|quit|no need to|(?:hu)?wag(?: mo)?(?: na)?)\\s+${SETS}|\\bnot\\s+(?:to\\s+)?(?:set|remind|a reminder|an alarm)\\b|\\b(?:did not|didn'?t|never) (?:ask|say|said|tell|told|want|mean)\\b|\\b(?:do not|don'?t) (?:want|need) (?:you to |an? |any )*${SETS}|\\b(?:not|isn'?t|wasn'?t) what i (?:said|say|asked|meant|mean|want(?:ed)?)\\b|\\byou (?:misunderst\\w+|got (?:it|me|that) wrong)\\b|\\b(?:di|hindi) (?:ko )?(?:naman )?(?:yan |iyan |'?yun )?(?:ang )?(?:naman )?(?:ko )?(?:sinabi|sinasabi|hiningi|tinatanong|ibig sabihin)\\b`);
 
-// `last` is the reminder she is talking about: { at, ... }. `need` is what Petal just asked for: { ask: 'time' | 'text' | 'date' | 'repeat' | 'sure', p, text }. `told` is what she last told Petal without asking for anything.
-// Answers { do, ... }: add, change, mark, note, list, done, delete, undo, open, which, yes, no, stop, chat, sorry, maybe, punch, hours, help or unknown. `loose` is a guess from a few words.
-export function understand(said, { now = new Date(), last, need, told } = {}) {
-  const spoken = said.replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|hi|hello|ok(?:ay)?|yo|so)[\s,]+)?petal[\s,!.]+(?=\w)/i, '').replace(/^(?:yes|yeah|ok(?:ay)?|good|oo)[\s,]+(?:but|pero|and)\s+/i, '').replace(/^(what|when|who|where)s\b/i, "$1's").replace(/\b(?:put|save|write) (.+?) (?:on|in|to) (?:my |the )?(?:calendar|schedule)\b/i, 'add $1');
-  const text = last ? spoken.replace(re(`\\b(?:not|i (?:did not|didn't) (?:say|mean)) (?:on |at |for |this )?(?:tomorrow|today|bukas|ngayon|${DAY}|\\d{1,2}(?:[:.]\\d\\d)?(?:\\s*[ap]\\.?m\\b\\.?)?)[\\s,]*(?=\\S)(?:but )?`), '') : spoken, low = text.toLowerCase(), words = low.split(' ').length;
+const NOTE = /^(?:please )?(?:(?:add|put|write|make|leave|lagyan)\s+(?:mo )?(?:me )?(?:an? |ng )?)?notes?\b\s*(?:(?:for|on|to|sa)\b)?\s*(.*)$/i;
+// `last` is the reminder she is talking about: { at, ... }. `need` is what Petal just asked for: { ask: 'time' | 'text' | 'date' | 'repeat' | 'sure', p, text }. `told` is what she last told Petal without asking for anything. `notes` are her reminders.
+// Answers { do, ... }: add (`guessed` is a time Petal picked, `half` when AM or PM was clear), change, mark, note, list, done, delete, undo, open, which, yes, no, stop, chat, sorry, maybe, punch, hours, help or unknown. `loose` is a guess from a few words.
+export function understand(said, { now = new Date(), last, need, told, notes } = {}) {
+  const spoken = said.replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/(\d)(?=(?:min(?:ute)?s?|h(?:ou)?rs?|oras|days?|weeks?)\b)/gi, '$1 ').replace(/\b(pa|ipa|paki) (?=remind\b)/gi, '$1-').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|hi|hello|ok(?:ay)?|yo|so)[\s,]+)?petal[\s,!.]+(?=\w)/i, '').replace(/^(?:yes|yeah|ok(?:ay)?|good|oo)[\s,]+(?:but|pero|and)\s+/i, '').replace(/^(what|when|who|where)s\b/i, "$1's").replace(/\b(?:put|save|write) (.+?) (?:on|in|to) (?:my |the )?(?:calendar|schedule)\b/i, 'add $1');
+  const text = last ? spoken.replace(re(`\\b(?:not|i (?:did not|didn't) (?:say|mean)) (?:on |at |for |this )?(?:tomorrow|today|bukas|ngayon|(?:the )?(?:night|day) before|${DAY}|\\d{1,2}(?:[:.]\\d\\d)?(?:\\s*[ap]\\.?m\\b\\.?)?)[\\s,]*(?=\\S)(?:but )?`), '') : spoken, low = text.toLowerCase(), words = low.split(' ').length;
   const old = last && Number(last.at.slice(11, 13)) * 60 + Number(last.at.slice(14, 16));
   if (DANGER.test(low)) return { do: 'chat', topic: 'danger' };
   const command = /\b(?:remind|reminder|alarm|set|schedule|create|paalala|alala|wake)\b/i.test(low);
@@ -233,12 +237,17 @@ export function understand(said, { now = new Date(), last, need, told } = {}) {
   const lead = need?.ask !== 'text' && POLITE.exec(text);
   if (lead) {
     const rest = text.slice(lead[0].length).replace(/^(?:tell|show) me (?=(?:what|when|where|how many)\b)/i, '').replace(/^(?:tell me|show me|see|check|view|know)(?: about)? (?=(?:my|the)\b)/i, 'show ').replace(/^(?:time|clock) me (?=in\b|out\b)/i, 'time ');
-    const u = /^(?:show|tell|give) (?:you|him|her|them)\b/i.test(rest) || (lead[1] && !THINGS.test(rest)) ? {} : understand(rest, { now, last, need, told });
+    const u = /^(?:show|tell|give) (?:you|him|her|them)\b/i.test(rest) || (lead[1] && !THINGS.test(rest)) ? {} : understand(rest, { now, last, need, told, notes });
     if (DOES.includes(u.do) && !(u.do === 'find' && !/^(?:what|when|where)\b/i.test(rest))) return u;
   }
   if (/^(?:never ?mind|nvm)\b|^(?:stop(?: it| that)?|forget (?:about )?(?:it|that)|(?:hu)?wag na)\W*$/i.test(low) || (need && /^cancel\W*$/i.test(low))) return { do: 'stop' };
 
   if (/^(?:undo|take (?:it|that) back|ibalik)\b/i.test(low)) return { do: 'undo' };
+  const fixes = last && /\b(?:say|said|mean|meant)\b/i.test(low) && re(`\\d|\\b(?:${DAY}|tomorrow|today|bukas|ngayon)\\b`).test(low); // a new time in it ("I didn't say 5, I said 6") is a change, not a refusal
+  if (need?.ask !== 'text' && !NOTE.test(text) && !(REFUSES.test(low) && !fixes) && !/^(?:how|what|when|where|why|who|which|should|shall|do|does|did|is|are|was|paano|ano(?:ng)?|kailan|bakit|sino|saan)\b/i.test(low)) {
+    const sooner = early(text, now, { asked: asks(low), last, need, told, notes });
+    if (sooner) return sooner.do === 'change' ? { ...sooner, each: n => early(text, now, { last: n }) } : sooner;
+  }
   if (need?.ask === 'sure' && words < 6 && !/\d/.test(low)) {
     if (/^(?:yes|yeah|yep|yup|sure|please|pls|go|ok(?:ay)?|oo|opo|sige|correct|right|remind me|set it)\b/i.test(low)) return need.u;
     if (/^(?:no|nope|nah|not|don'?t|hindi|(?:hu)?wag)\b/i.test(low)) return { do: 'stop' };
@@ -248,8 +257,7 @@ export function understand(said, { now = new Date(), last, need, told } = {}) {
   if (same && !(same[1] && /\d/.test(told))) return understand(`remind me ${told}${same[1]}`, { now });
   let m = /\b(?:don'?t|do not|stop|quit|never|(?:hu)?wag(?: mo)?(?: na)?)\s+(?:i-?)?remind(?:ing)?(?: me| ako)? (?:about|of|to|for|sa|ng) (?!(?:it|that|this|anything)\b)(.+)$/i.exec(text);
   if (m) return { do: 'delete', about: title(m[1]) };
-  // a new time in it ("I didn't say 5, I said 6") is a change, not a refusal
-  if (REFUSES.test(low) && !(last && /\b(?:say|said|mean|meant)\b/i.test(low) && re(`\\d|\\b(?:${DAY}|tomorrow|today|bukas|ngayon)\\b`).test(low))) {
+  if (REFUSES.test(low) && !fixes) {
     const rest = text.slice(0, REFUSES.exec(text)?.index).replace(/^(?:no[\s,]+)?(?:petal[\s,]+)?(?:i (?:just |only )?(?:said|asked|meant|was (?:just |only )?asking)\b[\s,:]*(?:you )?)?/i, '').replace(/[\s,.;-]+(?:and|but|that'?s?)?[\s,.;-]*$/i, '');
     return { do: 'sorry', topic: topicOf(rest) };
   }
@@ -303,12 +311,12 @@ export function understand(said, { now = new Date(), last, need, told } = {}) {
       const p = read(text, now, { bare: need.ask === 'time', old: need.change ? old : undefined, later: need.p?.dated && need.p.days[0] !== day(now) });
       if (need.change && (p.minutes !== undefined || p.exact || p.date || p.weekday !== undefined || p.weekdays || p.repeat !== undefined)) return change(p, last, now);
       if (need.change && need.ask === 'repeat' && /\bnever\b|\bnone\b/i.test(low)) return { do: 'change', repeat: '' };
-      if (!need.change && (p.minutes !== undefined || p.exact)) return finish({ ...need.p, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'rest' && v !== undefined && v !== null)) }, now);
+      if (!need.change && (p.minutes !== undefined || p.exact || (need.p?.before && isDated(p)))) return finish({ ...over(need.p ?? {}, p), ...(need.p?.before && !need.p.name && { name: title(p.rest).replace(IS, '') || undefined }) }, now);
       if (words < 4 && need.ask !== 'sure' && !TALKS.test(low)) return { do: 'again' };
     }
   }
 
-  if ((m = /^(?:please )?(?:(?:add|put|write|make|leave|lagyan)\s+(?:mo )?(?:me )?(?:an? |ng )?)?notes?\b\s*(?:(?:for|on|to|sa)\b)?\s*(.*)$/i.exec(text))) {
+  if ((m = NOTE.exec(text))) {
     const p = read(m[1], now), keep = m[1];
     settle({ ...p, minutes: undefined }, now);
     const only = { days: null, date: p.date, weekday: p.weekday, next: p.next };
@@ -342,7 +350,7 @@ export function understand(said, { now = new Date(), last, need, told } = {}) {
   if (last && some && !/\b(?:remind|reminder|alarm|paalala|alala|wake|gisingin)\b/i.test(low) && (fixing || !left)) return change(p, last, now);
   if (last && fixing && !some && left && !TALKS.test(left)) return { do: 'change', text: title(left.replace(/^(?:not .+?, ?)/i, '')) };
   const set = finish({ ...(old === undefined ? p : read(text, now)), ...(/alarm\b|\b(?:wake|gising(?:in)?)\b/i.test(low) && { ring: true }) }, now, /\b(?:wake|gising(?:in)?)\b/i.test(low) ? 'Wake up' : /alarm\b/i.test(low) ? 'Alarm' : '');
-  if (asks(low)) return set;
+  if (asks(low)) return set.ask === 'text' && need?.text && ['time', 'date'].includes(need.ask) && !need.change ? finish(over({ ...need.p, before: undefined }, set.p), now) : set; // "remind me at 8 pm" answers "What time?"
   if (/\?\s*$/.test(text) || re(`${START}(?:(?:can|could|may|should|will|would) (?:i|we|you|he|she|they|it)|is|are|do|does|did)\\b`).test(low)) return { do: 'unknown' };
   if (/^(?:saan|nasaan|sino|ano(?:ng)?|kailan|bakit|paano|ilan|magkano|alin)\b|\bba(?:ng)?\b/i.test(low)) return { do: 'unknown' };
   const talks = TALKS.test(low);
@@ -355,12 +363,124 @@ export function understand(said, { now = new Date(), last, need, told } = {}) {
   return words < 2 || ((ahead || /\d/.test(low)) && !talks) ? { do: 'unknown' } : { do: 'chat', topic: moodOf(text), loose: true };
 }
 
+// "Two hours before my client at 4 pm", "isang araw bago", "the night before": the time she says is the event's, and the reminder comes earlier.
+const ILAN = ['isang', 'dalawang', 'tatlong', 'apat na', 'limang', 'anim na', 'pitong', 'walong', 'siyam na', 'sampung'], MANY = `(\\d+\\.\\d+|${COUNT.slice(1, -1)}|half|(?:a )?couple(?: of)?|kalahating|${ILAN.join('|')})`;
+const EARLY = re(`(?:\\b(?:the|at least|about|around|mga|sa|nung|noong)\\s+)*(?<!\\b(?:in(?: the)?|after|within|at(?!\\s+(?:${ILAN.join('|')})\\s)|every|each|kada|tuwing|tomorrow|this|${DAY})\\s+)(?<!\\d[./])\\b(?:(?:${MANY}\\s+(?:hour|hr|oras)s?\\s+(?:and |at )?)?${MANY}\\s+(minute|min|minuto|hour|hr|oras|day|araw|week|linggo)s?(\\s+(?:and a half|at kalahati))?\\s+(?:before|bago|ahead(?: of)?|in advance(?: of)?|prior(?: to)?)\\b|(night|evening|gabi|day|(?<=\\bthe )(?:morning|afternoon))\\s+(?:before|bago|prior(?: to)?)\\b(?!\\s+(?:(?:i|we|ako|tayo|kami)\\s+)?(?:bed\\w*|sleep\\w*|go(?:ing)? to (?:bed|sleep)|matulog|yesterday)\\b))`);
+// "Call mama before 5 pm", "eat before my client at 3 pm": she has to say when. Not "before and after photos", and "before bed at 9 pm" is the time itself.
+const LIMIT = re(`\\bbefore(?=\\s+(?:\\d|(?:my|the|our|an?|noon|midnight|tomorrow|bukas|next|${SMALL.slice(1).join('|')}|${DAY}|${MONTH}|class|work|duty|ojt|school|exam|client|shift|meeting)\\b))|\\bbago(?=\\s+(?:mag\\b|alas|ang\\b|y?ung\\b))`);
+const CLAUSE = "\\s*[,;]+\\s*|(?<!\\b(?:mr|mrs|ms|dr))\\.\\s+|\\s+and\\s+(?=(?:i|we) (?:need|have|want|should|must)\\b)|\\s+(?:(?:so|and|then|kaya|tapos|pero|but|at)\\s+)*(?=(?:(?:can|could|will|would) (?:you|u) |please |pls |paki-?)*(?:(?:i|pa|ipa)?-?remind|paalala|wake me|gisingin|(?:set|make|create|add|give me) (?:me )?(?:an? |another )?(?:reminder|alarm)|don'?t let me forget)\\b)";
+const FIX = re(`^\\s*(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|oo|opo|sige|please|pls|just|maybe|but|pero|no|nope|wrong|actually|sorry|wait|hindi|mali|oops)\\b[\\s,.]*)*(?:(?:make|change|move|set|switch|put|ilipat|gawin(?: mo)?)\\s+${WHAT}\\b(?:\\s+(?:to|sa|for|at)\\b)?|(?:it'?s|it should be|should be|i (?:said|meant))\\b)?\\s*`);
+// "1 and a half hours", "2-3 hours" (the earlier one), "an hour or two"
+const AMOUNTS = [[re(`\\b${MANY} and a half\\s+(hour|hr|day|week)s?\\b`), '$1 $2 and a half'], [re(`\\b${MANY}(?:-|–|\\s+(?:or|to)\\s+)(?=${MANY}\\s+(?:min|hour|hr|day|week|oras|araw))`), ''], [/\ban? (hour|day|week) or two\b/i, '2 $1s']];
+// "right before", "a few hours before", "make it earlier": no amount, so Petal asks
+const SOME = '(?:just|right|shortly|sometime|much|way|a (?:bit|little|while)|(?:a )?(?:few|several|ilang) (?:min(?:ute)?s?|hours?|hrs?|days?|minuto|oras|araw))', VAGUE = re(`\\s*\\b${SOME}\\s*$`);
+const SOONER = re(`^\\s*(?:(?:no|nope|actually|please|pls|can you|could you)\\b[\\s,]*)*(?:(?:make|change|move|set|switch|put)\\s+${WHAT}\\s+(?:to\\s+)?(?:${SOME}\\s+)*(?:before|bago|earlier|sooner|later)|(?:${SOME}\\s+)*(?:earlier|sooner))(?:\\s+(?:please|pls|po))*\\s*[.!?]*$`);
+const MAKES = re(`\\b(?:make|change|move|set|switch|put|ilipat|gawin(?: mo)?)\\s+${WHAT}\\b`), ALSO = /\b(?:also|too|as well|din|rin)\b/i, IS = /\s+(?:is|are|ay|will be|starts?|begins?|before|bago)$/i;
+const isDated = p => !!(p.date || p.weekday !== undefined || p.weekdays), isTimed = p => !!p.exact || (p.minutes !== undefined && !(p.guessed && p.part && !p.open));
+const minutesOf = d => d.getHours() * 60 + d.getMinutes(), stamp = d => `${day(d)}T${clock(minutesOf(d))}`;
+const clock12 = m => `${Math.floor(m / 60) % 12 || 12}${m % 60 ? `:${pad(m % 60)}` : ''} ${m < 720 ? 'AM' : 'PM'}`;
+const small = s => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+// What she said before, with what she says now on top
+function over(old, p) {
+  const { minutes, open, guessed, part, also, until, ...rest } = old;
+  return { ...(p.minutes === undefined ? old : rest), ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'rest' && v !== undefined && v !== null)) };
+}
+function early(text, now, { asked, last, need, told, notes = [] }) {
+  for (const [x, y] of AMOUNTS) text = text.replace(x, y);
+  const m = EARLY.exec(text), cut = m ?? (asked && LIMIT.exec(text));
+  if (!cut) return last && !asked && SOONER.test(text) ? { do: 'which', ask: 'time' } : undefined;
+  const named = r => title(r.rest).replace(IS, '');
+  const clauses = (s, by) => s.replace(/\b(?:instead|also|too|again|as well|din|rin|lang|thanks?|thank you|salamat)\b/gi, ' ').replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').split(re(by)).filter(x => x.trim()).map(x => {
+    const r = read(x, now);
+    return { x, r, name: named(r), dated: isDated(r), timed: isTimed(r), task: /(?:^\s*|\b(?:me|us|ako|ko|alarm|reminder)\s+)(?:to|na|para)\s/i.test(x) };
+  });
+  const all = [...text.matchAll(re(EARLY.source, 'gi'))], without = list => list.reduceRight((t, x) => `${t.slice(0, x.index)} ${t.slice(x.index + x[0].length)}`, text), named1 = t => clauses(t.replace(FIX, '').replace(/\b(?:and|at)\b/gi, ' '), CLAUSE).some(x => x.name);
+  if (all.length > 1 && !asked) return (need || last) && !named1(without(all)) ? { do: 'unknown' } : undefined; // "make it the night before and 2 hours before"
+  if (all.length > 1) { // "the night before and 2 hours before my client": a reminder for each
+    const list = all.map(x => early(without(all.filter(y => y !== x)), now, { asked, last, need, told, notes })), set = list.filter(u => u?.do === 'add' && !u.ask);
+    if (all.filter((x, i) => named1(text.slice(x.index + x[0].length, all[i + 1]?.index))).length > 1 || !set.length || list.some(u => !set.includes(u) && !u?.passed) || set.some(u => u.repeat !== set[0].repeat)) return { do: 'unknown' };
+    const times = [...new Set(set.flatMap(u => u.times))].sort();
+    return { ...set.find(u => u.times[0] === times[0]), times, skipped: set.length < list.length };
+  }
+  const before = text.slice(0, cut.index), start = before.replace(FIX, '').replace(VAGUE, ''), end = text.slice(cut.index + cut[0].length).replace(/^\s*mag[\s-]+(?=\d|alas)/i, ' ');
+  const head = clauses(start, CLAUSE), tail = clauses(end, `${CLAUSE}|${TO}`), parts = [...head, ...tail];
+  // "move my ojt to the night before", "make my client reminder 2 hours before"
+  const one = m && !tail.length && /^(?:(?:move|change|reschedule|ilipat)\s+(?:the |my |ang |yung )?(.+?)(?:\s+(?:reminder|alarm))?\s+(?:to|sa)|(?:make|set|put)\s+(?:the |my |ang |yung )(.+?)\s+(?:reminder|alarm)(?:\s+to)?)\s*$/i.exec(start);
+  if (one) {
+    const about = title(one[1] ?? one[2]), note = best(notes, about), u = note && early(cut[0], now, { last: note });
+    return !note ? { do: 'change', about } : u?.do === 'change' ? { ...u, about } : { do: 'unknown' };
+  }
+  if (!asked && (parts.some(x => x.name || x.dated) || !(need || last))) return;
+  if (!m && !(tail[0]?.timed || tail[0]?.dated)) return;
+  const due = !m && head.find(x => x.timed || x.dated); // "remind me tonight before my client tomorrow": tonight is the reminder's
+  const b = m ? howEarly(m) : { days: Number(tail[0].dated && (!!due || !tail[0].timed)), open: true };
+  const own = m && b.days && [head.at(-1), tail[0]].find(x => x?.timed && !x.dated && (!x.name || x.task)); // "the night before at 9 pm"
+  const rest = parts.filter(x => x !== own && x !== due), sure = rest.filter(x => x.name && (x.dated || x.timed)), event = sure[0] ?? rest.find(x => x.name && !x.task);
+  if (sure.some(x => x.name.toLowerCase() !== event.name.toLowerCase()) || re(`\\d\\s*[ap]m\\b|\\b${DAY}\\b`).test(event?.name)) return asked ? { do: 'unknown' } : undefined; // two events in one sentence
+  const fix = !!last && !need && (!asked || /\binstead\b/i.test(text) || MAKES.test(before)) && !ALSO.test(text); // "make it the night before"
+  let p = read(rest.map(x => x.x).join(', '), now), known;
+  if ((!isDated(p) && !p.exact && p.repeat === undefined) || (b.minutes !== undefined && !isTimed(p))) {
+    // She did not say when it is. Maybe she just told Petal, or it is one of her reminders.
+    const said = !fix && (told ?? need?.said), on = x => { const y = { ...x }; settle(y, now); return y.days[0]; };
+    const fits = x => (isDated(x) || isTimed(x)) && (!event || best([{ text: x.name, at: '' }], event.name)) && (!isDated(p) || !isDated(x) || on(p) === on(x)) && (!isTimed(p) || !isTimed(x) || p.minutes === x.minutes);
+    const saved = n => { // the name may say when the event is ("Client on Saturday at 4 PM")
+      const at = new Date(n.at), r = read(n.text, at), dated = isDated(r), { repeat } = n;
+      settle(r, at);
+      const date = dated ? r.days[0] : day(plus(at, isTimed(r) && r.minutes < minutesOf(at) ? 1 : 0)); // "OJT at 7:30 AM" at 7 PM is the evening before
+      return { name: named(r) || n.text, minutes: isTimed(r) ? r.minutes : dated ? undefined : minutesOf(at), ...(repeat && { repeat }), ...(repeat === 'week' ? { weekdays: [new Date(`${date}T00:00`).getDay()] } : !/day$/.test(repeat ?? '') && { date }) };
+    };
+    const just = said ? read(said.replace(EARLY, ' '), now) : undefined, mine = event && best(notes.filter(n => n.at > stamp(now) && best([n], event.name) && fits(saved(n))), event.name);
+    known = [...(just ? [{ ...just, name: named(just) }] : []), ...(last ? [saved(last)] : [])].find(fits) ?? (mine && saved(mine));
+    if (known) p = over(known, p);
+  }
+  const has = (a, c) => a.toLowerCase().includes(c.toLowerCase()), others = parts.filter(x => x.name && x !== event).map(x => x.name), name = (event && others.find(x => has(x, event.name))) || (event ?? known)?.name;
+  const wake = /\b(?:wake|gising(?:in)?)\b/i.test(text), alarm = /alarm\b/i.test(text), ring = (wake || alarm) && { ring: true };
+  const task = others.filter(x => !name || !has(name, x)).map((x, i) => (i ? small(x) : x)).join(', ') || (wake ? 'Wake up' : alarm && !name ? 'Alarm' : '');
+  const at = own && read(own.x, now, { later: true });
+  const u = sooner({ ...p, name, task, before: b, own: at && (at.open && b.at !== undefined ? { minutes: at.minutes % 720 + (b.at < 720 ? 0 : 720) } : at), fix, ...ring }, now);
+  return due ? finish({ ...due.r, name: u.text, bare: u.bare, ...ring }, now) : u;
+}
+function howEarly([, hours, n, unit, half, part]) {
+  if (part) return { days: 1, at: /day/i.test(part) ? undefined : /morning/i.test(part) ? 480 : /afternoon/i.test(part) ? 840 : 1140 };
+  const count = w => ILAN.indexOf(w.toLowerCase()) + 1 || (/couple/i.test(w) ? 2 : /^kalahati/i.test(w) ? .5 : /^\d/.test(w) ? Number(w) : number(w)), size = /^(?:h|o)/i.test(unit) ? 60 : /^m/i.test(unit) ? 1 : /^(?:d|a)/i.test(unit) ? 1440 : 10080;
+  const all = (count(n) + (half ? .5 : 0)) * size + (hours ? count(hours) * 60 : 0);
+  return size > 60 && all % 1440 === 0 ? { days: all / 1440 } : { minutes: Math.round(all) };
+}
+// p is the event. p.before says how much earlier its reminder is: minutes, or days with the same clock or with `at`. `open` leaves the time to her.
+function sooner(p, now) {
+  const { before: b, task, own } = p, nowAt = minutesOf(now);
+  if (b.days && p.repeat === 'weekday') p = { ...p, repeat: 'week', weekdays: [1, 2, 3, 4, 5], date: undefined }; // the evenings before are Sunday to Thursday
+  const timed = isTimed(p), known = isDated(p) || p.repeat !== undefined || !!p.exact;
+  const at = b.open || !b.days ? undefined : own?.minutes ?? b.at ?? (timed ? p.minutes : undefined); // the reminder's clock on the earlier day
+  // The first event whose reminder is still ahead. "The day before my client on Friday", said on a Friday, is about the next one.
+  const from = p.exact || b.open || (isDated(p) && !p.repeat) ? (b.days && p.weekday === now.getDay() ? plus(now, 1) : now) : b.days ? plus(now, b.days + (at <= nowAt ? 1 : 0)) : new Date(+now + b.minutes * 60000);
+  const events = settle(p, from);
+  if (b.days === undefined ? !timed : !known && !(timed && (b.open || b.at !== undefined))) return { do: 'add', ask: known ? 'time' : 'date', text: p.name ?? '', p };
+
+  // the name says when the event really is
+  const on = new Date(events[0] ?? `${p.days[0]}T00:00`), hour = timed && new Set(events.map(e => e.slice(11))).size === 1 ? clock12(minutesOf(on)) : '';
+  const part = ['morning|umaga|madaling araw', 'afternoon|hapon', 'evening|night|gabi'].findIndex(x => re(x).test(p.part ?? ''));
+  const weekly = p.repeat === 'week' && p.weekdays?.length === 1, date = on.toLocaleDateString('en-US', weekly || on - now < 518400000 ? { weekday: 'long' } : { month: 'long', day: 'numeric' });
+  const when = b.days && (!p.repeat || weekly) ? `on ${date}${hour ? ` at ${hour}` : timed ? '' : ['', ' morning', ' afternoon', ' evening'][part + 1]}` : hour && `at ${hour}`;
+  const event = p.name && [task ? small(p.name) : p.name, when].filter(Boolean).join(' '), bare = [task, p.name].filter(Boolean).join(' ');
+  const text = (event ? [task, event].filter(Boolean).join(b.open ? ' before ' : ', ') : task && when ? `${task} ${when.replace(/^\w+/, 'before')}` : task).slice(0, 120);
+  const plain = { name: text || undefined, bare, rest: '', repeat: p.repeat, ring: p.ring, fix: p.fix };
+
+  const days = b.days === undefined ? [] : (p.exact ? [day(p.exact)] : p.days).map(d => day(plus(new Date(`${d}T00:00`), -b.days))).filter(d => d >= day(now));
+  const times = (b.days === undefined ? events.map(e => stamp(new Date(+new Date(e) - b.minutes * 60000))) : at === undefined ? [] : days.map(d => `${d}T${clock(at)}`)).filter(t => t > stamp(now));
+  if (!times.length) return at === undefined && days.length ? finish({ ...plain, date: days[0] }, now) : { ...finish(plain, now), passed: true };
+  if (!text) return { do: 'add', ask: 'text', p, times };
+  return put({ do: 'add', text, bare, times, repeat: p.repeat ?? '', guessed: own ? !!own.guessed : b.at !== undefined || !!p.guessed, half: !own && b.at !== undefined, moved: !known && settle({ ...p }, now)[0] !== events[0], ...(p.ring && { ring: true }) }, p.fix);
+}
+const put = (u, fix) => (fix ? { do: 'change', text: u.text, time: u.times[0].slice(11), days: u.times.map(t => t.slice(0, 10)), repeat: u.repeat, open: false } : u);
+
 // Everything there to set it, or the one thing that is missing.
 function finish(p, now, named = '') {
-  const times = settle(p, now), text = p.name ?? (title(p.rest) || named), kept = { ...p, name: text || undefined };
-  if (!times.length) return { do: 'add', ask: 'time', text, p: kept };
+  if (p.before) return sooner(p, now);
+  const times = settle(p, now), text = p.name ?? (title(p.rest) || named), kept = { ...p, name: text || undefined }, bare = p.bare && { bare: p.bare }; // `bare` is the name without the event's time
+  if (!times.length) return { do: 'add', ask: 'time', text, p: kept, ...bare };
   if (!text) return { do: 'add', ask: 'text', p: kept, times };
-  return { do: 'add', text, times, repeat: p.repeat ?? '', guessed: !!p.guessed, moved: !!p.moved, until: p.until === undefined ? undefined : clock(p.until), ...(p.ring && { ring: true }) };
+  return put({ do: 'add', text, times, repeat: p.repeat ?? '', guessed: !!p.guessed, half: !!p.part && !p.open, moved: !!p.moved, until: p.until === undefined ? undefined : clock(p.until), ...(p.ring && { ring: true }), ...bare }, p.fix);
 }
 // Only what she named changes. `about` is the reminder's name when she said it, otherwise it is the last one.
 function change(p, last, now, about) {

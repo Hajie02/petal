@@ -986,7 +986,9 @@ const REPLIES = {
   async add(u, asked) {
     if (u.ask) {
       need = u;
-      return u.ask === 'time' ? tell(u.text ? `Sure! What time should I remind you about “${u.text}”?` : 'Sure! What time?', { chips: WHICH.time[1] })
+      if (u.p?.before && u.ask !== 'text') return tell(`Sure! ${u.ask === 'time' ? 'What time' : 'When'} is ${u.text ? `“${u.text}”` : 'it'}?`, { chips: WHICH[u.ask][1] }); // the event, not the reminder
+      const sure = u.passed ? 'That time has passed already.' : 'Sure!';
+      return u.ask === 'time' ? tell(u.text ? `${sure} What time should I remind you about “${u.text}”?` : `${sure} What time?`, { chips: WHICH.time[1] })
         : tell(`OK, ${when(u.times[0])}. What is it for?`, { chips: ['My OJT', 'Submit my report', 'Client makeup'] });
     }
     const twin = notes.find(n => !n.done && n.text === u.text && n.at === u.times[0] && n.repeat === u.repeat);
@@ -994,9 +996,9 @@ const REPLIES = {
     const made = u.times.map(at => ({ id: crypto.randomUUID(), ...lookOf(u.text), text: u.text, more: u.until ? `Until ${clock(new Date(`2026-01-01T${u.until}`))}` : '', repeat: u.repeat, at, photos: [], day: Number(at.slice(8, 10)), ...(u.ring && { ring: true }) }));
     if (!await swap('notes', made.map(n => [n.id, n]))) return;
     about = made.map(n => n.id);
-    const time = u.times[0].slice(11), sure = asked?.need?.ask === 'sure', late = u.moved ? ' That time has passed today, so I set it for the next day.' : '';
+    const time = u.times[0].slice(11), sure = asked?.need?.ask === 'sure', late = u.moved ? ' That time has passed today, so I set it for the next day.' : u.skipped ? ' The earlier time has passed already, so I left it out.' : '';
     tell(`Done! I set ${made.length > 1 ? `${made.length} reminders` : 'it'}.${u.ring ? ' It will ring like an alarm.' : ''}${late}${u.guessed ? ` I guessed ${clock(new Date(u.times[0]))}.` : ''}${!sure ? ' Is it correct?' : pref('push') ? '' : ' Alerts are off, so I cannot remind you while I am closed.'}`,
-      { cards: made.slice(0, 7).map(n => ({ id: n.id })), chips: [...(!sure ? [CHECK[0]] : pref('push') ? [] : [['Turn on alerts', 'alarm', '']]), ...(u.guessed && made.length === 1 ? [`Make it ${flip(time)}`] : []), CHECK[1]] });
+      { cards: made.slice(0, 7).map(n => ({ id: n.id })), chips: [...(!sure ? [CHECK[0]] : pref('push') ? [] : [['Turn on alerts', 'alarm', '']]), ...(u.guessed && made.length === 1 ? [`Make it ${u.half ? clock(new Date(+new Date(u.times[0]) + 3600000)) : flip(time)}`] : []), CHECK[1]] });
   },
   async ring() {
     const list = about.map(byId).filter(Boolean);
@@ -1007,7 +1009,7 @@ const REPLIES = {
   async change(u) {
     const found = u.about && best(notes.filter(n => !n.done), u.about), list = u.about ? [found].filter(Boolean) : about.map(byId).filter(Boolean);
     if (!list.length) return tell(u.about ? `I could not find “${u.about}”.` : 'Which reminder? Say its name, like “move OJT to 8 AM”.');
-    const pairs = corrected(list, u);
+    const pairs = u.each && list.length > 1 ? list.flatMap(n => { const one = u.each(n); return corrected([n], one?.do === 'change' ? one : {}); }) : corrected(list, u); // each keeps its own day
     if (!await swap('notes', pairs)) return;
     about = pairs.filter(([, n]) => n).map(([id]) => id);
     tell('Changed. Is it correct now?', { cards: about.map(id => ({ id })), chips: [CHECK[0], ...(u.open ? [`Make it ${flip(u.time)}`] : []), CHECK[1]] });
@@ -1136,12 +1138,13 @@ async function hear(text) {
   answering = true;
   talk.push({ me: true, text });
   drawTalk(true);
-  const asked = { need, prefix, wipe }, last = byId(about[0]), options = { last: last && !last.done ? last : undefined, need, told };
+  const asked = { need, prefix, wipe }, last = byId(about[0]), options = { last: last && !last.done ? last : undefined, need, told, notes: notes.filter(n => !n.done) };
   need = wipe = undefined;
   prefix = '';
   let u = understand(text, options);
   if (asked.prefix && !['stop', 'undo', 'no'].includes(u.do)) { const whole = understand(asked.prefix.replace('@', () => text)); if (whole.do === 'note' || whole.days?.length) u = whole; }
   told = u.loose || u.do === 'maybe' ? text : undefined;
+  if (u.ask) u.said = text; // "the night before" may be the answer
   try {
     const off = u.do === 'sorry' && talk.at(-2)?.chips?.includes(CHECK[1]) && await takeBack();
     const open = notes.filter(n => !n.done), agreed = asked.need?.u && u === asked.need.u, answers = talk.at(-2)?.ai && !clear(u); // the AI may have asked her something

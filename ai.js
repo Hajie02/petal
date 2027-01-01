@@ -30,8 +30,9 @@ export function unsure(u, text, known) {
   if (u.do === 'sorry') return !u.topic;
   if (['unknown', 'again'].includes(u.do) || (u.about && !known(u.about))) return true;
   if (u.do === 'find') return !(u.about && /^(?:when|what time|kailan|anong oras)\b/i.test(text));
-  if (u.do === 'add' && !u.text && (u.ask === 'time' || NAMELESS.test(text))) return true;
-  return ['add', 'mark'].includes(u.do) && (LEFTOVER.test(u.text ?? u.label ?? '') || (u.text ?? '').split(' ').length > 9);
+  if (u.do === 'add' && !u.text && (u.ask !== 'text' || NAMELESS.test(text))) return true;
+  const name = u.bare || u.text || u.label || ''; // "Client at 4 PM" has its time on purpose, and its bare name is "Client"
+  return ['add', 'mark'].includes(u.do) && (LEFTOVER.test(name) || name.split(' ').length > 9);
 }
 // After a question from the AI, only these still mean what the rules think. "Yes" or "3 pm" is an answer to it.
 export const clear = u => ['stop', 'undo', 'chat', 'list', 'hours', 'punch', 'open', 'mark', 'note', 'help'].includes(u.do) || (u.do === 'add' && !u.ask);
